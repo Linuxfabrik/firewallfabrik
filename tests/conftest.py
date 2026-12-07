@@ -20,6 +20,8 @@ import sqlalchemy
 import firewallfabrik.core
 from firewallfabrik.core.objects import Firewall
 
+from .fake_dns import fake_dns
+
 FIXTURES_DIR = Path(__file__).parent / 'fixtures'
 EXPECTED_OUTPUT_DIR = Path(__file__).parent / 'expected-output'
 FIXTURES_PRIVATE_DIR = Path(__file__).parent / 'private' / 'fixtures'
@@ -128,7 +130,8 @@ def _compile(
     driver.source_dir = str(fixture_path.parent)
     driver.file_name_setting = f'{fw_name}.fw'
 
-    result = driver.run(cluster_id=cluster_id, fw_id=fw_id, single_rule_id='')
+    with fake_dns():
+        result = driver.run(cluster_id=cluster_id, fw_id=fw_id, single_rule_id='')
 
     if result:
         pytest.fail(f'Compilation error for {fw_name} ({platform}): {result}')

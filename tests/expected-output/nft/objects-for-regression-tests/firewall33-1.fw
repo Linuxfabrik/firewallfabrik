@@ -9,6 +9,8 @@
 #
 # files: * firewall33-1.fw /etc/fw/firewall33-1.fw
 #
+# Compiled for nftables (any version)
+#
 # DNSName "buildmaster (ct)" cannot resolve "buildmaster": DNS lookup failed
 # Rule 2 (global): Empty group or address table object 'buildmaster (ct)' is used in the rule but option 'Ignore rules with empty groups' is off
 # Rule 6 (global): Empty group or address table object 'buildmaster (ct)' is used in the rule but option 'Ignore rules with empty groups' is off
@@ -24,8 +26,8 @@ RETVAL=0
 PATH="/sbin:/usr/sbin:/bin:/usr/bin:${PATH}"
 export PATH
 
-NFT="/usr/sbin/nft"
-IP="/sbin/ip"
+NFT="nft"
+IP="ip"
 LOGGER="logger"
 
 log() {
@@ -188,11 +190,23 @@ update_addresses_of_interface() {
 
 clear_addresses_except_known_interfaces() {
     "$IP" link show | sed 's/://g' | awk -v IGNORED="$*" \
-        'BEGIN {
-           split(IGNORED,ignored_arr);
-           for (a in ignored_arr) {ignored_dict[ignored_arr[a]]=1;}
+        'function known(name,   i, prefix) {
+           if (name in ignored_dict) return 1;
+           for (i in wildcard_arr) {
+             prefix = wildcard_arr[i];
+             if (substr(name, 1, length(prefix)) == prefix) return 1;
+           }
+           return 0;
          }
-         (/state/ && !($2 in ignored_dict)) {print $2;}' | \
+         BEGIN {
+           split(IGNORED,ignored_arr);
+           for (a in ignored_arr) {
+             ignored_dict[ignored_arr[a]]=1;
+             if (ignored_arr[a] ~ /[*+]$/)
+               wildcard_arr[a]=substr(ignored_arr[a],1,length(ignored_arr[a])-1);
+           }
+         }
+         (/state/ && $3 !~ /LOOPBACK/ && !known($2)) {print $2;}' | \
          while read -r intf; do
             echo "# Removing addresses not configured in fwbuilder from interface $intf"
             $FWBDEBUG "$IP" addr flush dev "$intf" scope global
@@ -255,6 +269,27 @@ configure_interfaces() {
     update_addresses_of_interface "eth1 192.168.1.1/24" ""
 }
 
+# nft is handed the element list on standard input and not on its command
+# line.  execve caps a single argument at MAX_ARG_STRLEN, 32 pages
+# (include/uapi/linux/binfmts.h), so an address table of more than about
+# eleven thousand addresses could not be passed over at all: the shell
+# answered "Argument list too long", the set stayed empty, and a Deny rule
+# built on it blocked nothing.
+#
+# With "replace" as the fifth argument the set is emptied first, and both
+# commands go into one file so nft applies them as one transaction: a
+# reload whose new list nft refuses then leaves the addresses that were
+# there.  Emptying the set in a command of its own would leave a block list
+# that blocks nothing behind every failed reload.
+add_set_elements() {
+    if [ "$5" = replace ]; then
+        printf 'flush set %s %s %s\nadd element %s %s %s { %s }\n' \
+            "$1" "$2" "$3" "$1" "$2" "$3" "$4" | $NFT -f -
+    else
+        printf 'add element %s %s %s { %s }\n' "$1" "$2" "$3" "$4" | $NFT -f -
+    fi
+}
+
 # An address table keeps its addresses in a file on this machine, so the set
 # the rules match against is filled in here and not by the ruleset itself.
 # Comments start with "#" or ";", and an address of the other family is
@@ -274,6 +309,7 @@ load_address_table() {
     setname=$3
     file=$4
     af=$5
+    mode=$6
 
     test -r "$file" || {
         echo "Can not find file $file referenced by address table object $setname"
@@ -288,8 +324,15 @@ load_address_table() {
     fi
     addrs=$(printf '%s\n' "$addrs" | grep -v '^$' | paste -sd, -)
 
-    test -n "$addrs" || return 0
-    $NFT add element "$family" "$table" "$setname" "{ $addrs }"
+    test -n "$addrs" || {
+        # A file that has lost every address of this family still has to
+        # empty the set, or a reload leaves the addresses it removed.
+        if [ "$mode" = replace ]; then
+            $NFT flush set "$family" "$table" "$setname" || return 1
+        fi
+        return 0
+    }
+    add_set_elements "$family" "$table" "$setname" "$addrs" "$mode"
 }
 
 # A DNS name is resolved on this machine, and nft refuses a hostname that
@@ -314,7 +357,7 @@ load_dns_name() {
         echo "Can not resolve $host referenced by DNS name object $setname"
         return 0
     }
-    $NFT add element "$family" "$table" "$setname" "{ $addrs }"
+    add_set_elements "$family" "$table" "$setname" "$addrs"
 }
 
 # The address of a dynamic interface is only known here, so the rules match
@@ -351,16 +394,21 @@ load_interface_address() {
              "so the rules using set $setname match nothing"
         return 0
     }
-    $NFT add element "$family" "$table" "$setname" "{ $addrs }"
+    add_set_elements "$family" "$table" "$setname" "$addrs"
 }
 
+# A set that stays empty is a set no packet is in, so a Deny rule built on
+# it blocks nothing and an Accept rule lets nothing through.  Every loader
+# says so, and the function answers for all of them together rather than
+# handing its caller the status of whichever ran last.
 load_address_tables() {
-    :
-    load_dns_name "ip" "fwf_filter" "_6bone.net__rt_" "6bone.net" "-4"
-    load_dns_name "ip" "fwf_filter" "buildmaster__rt_" "buildmaster" "-4"
-    load_dns_name "ip" "fwf_filter" "cnn__rt_" "www.cnn.com" "-4"
-    load_dns_name "ip" "fwf_filter" "google__rt_" "www.google.com" "-4"
-    load_dns_name "ip" "fwf_filter" "ny6ix.net__rt_" "ny6ix.net" "-4"
+    fwf_set_failures=0
+    load_dns_name "ip" "fwf_filter" "_6bone.net__rt_" "6bone.net" "-4" || fwf_set_failures=1
+    load_dns_name "ip" "fwf_filter" "buildmaster__rt_" "buildmaster" "-4" || fwf_set_failures=1
+    load_dns_name "ip" "fwf_filter" "cnn__rt_" "www.cnn.com" "-4" || fwf_set_failures=1
+    load_dns_name "ip" "fwf_filter" "google__rt_" "www.google.com" "-4" || fwf_set_failures=1
+    load_dns_name "ip" "fwf_filter" "ny6ix.net__rt_" "ny6ix.net" "-4" || fwf_set_failures=1
+    test "$fwf_set_failures" -eq 0
 }
 
 nft_ruleset() {
@@ -432,7 +480,7 @@ table ip fwf_filter {
         #
         # Rule 0 (global)
         #
-        ip saddr { 151.101.3.5, 151.101.67.5, 151.101.131.5, 151.101.195.5 } ct state new counter accept
+        ip saddr { 198.51.100.21, 198.51.100.22 } ct state new counter accept
         #
         # Rule 1 (global)
         #
@@ -444,7 +492,7 @@ table ip fwf_filter {
         #
         # Rule 4 (global)
         #
-        ip daddr != { 151.101.3.5, 151.101.67.5, 151.101.131.5, 151.101.195.5 } counter drop
+        ip daddr != { 198.51.100.21, 198.51.100.22 } counter drop
         #
         # Rule 5 (global)
         #
@@ -456,7 +504,7 @@ table ip fwf_filter {
         #
         # Rule 8 (global)
         #
-        ip daddr != { 142.251.150.119, 142.251.151.119, 142.251.152.119, 142.251.153.119, 142.251.154.119, 142.251.155.119, 142.251.156.119, 142.251.157.119, 151.101.3.5, 151.101.67.5, 151.101.131.5, 151.101.195.5 } ct state new counter accept
+        ip daddr != { 198.51.100.21, 198.51.100.22, 203.0.113.31, 203.0.113.32 } ct state new counter accept
         #
         # Rule 9 (global)
         #
@@ -464,7 +512,7 @@ table ip fwf_filter {
         #
         # Rule 10 (global)
         #
-        ip daddr != @google__rt_ ip daddr != { 151.101.3.5, 151.101.67.5, 151.101.131.5, 151.101.195.5 } ct state new counter accept
+        ip daddr != @google__rt_ ip daddr != { 198.51.100.21, 198.51.100.22 } ct state new counter accept
         #
         # Rule 11 (global)
         #
@@ -475,7 +523,7 @@ table ip fwf_filter {
         #
         # Rule 12 (global)
         #
-        ip daddr { 157.112.176.24, 207.251.84.150 } ct state new counter accept
+        ip daddr { 192.0.2.61, 192.0.2.66 } ct state new counter accept
         #
         # Rule 13 (global)
         #
@@ -494,8 +542,27 @@ check_ruleset() {
     nft_ruleset | $NFT --check -f /dev/stdin
 }
 
+# The two halves the rollback timer needs from this packet filter (see
+# "try" below).  The saved ruleset goes back in one transaction with the
+# flush in front of it, so there is no moment without rules.  It is
+# checked that way before anything is changed: a listing nft cannot load
+# again - one with rules of iptables-nft, say - would leave the timer
+# nothing to put back.
+fwf_timer_save() {
+    check_tools
+    $NFT list ruleset >"$1/nft" || return 1
+    { echo 'flush ruleset'; cat "$1/nft"; } | $NFT --check -f /dev/stdin
+}
+
+fwf_timer_restore() {
+    { echo 'flush ruleset'; cat "$1/nft"; } | $NFT -f /dev/stdin
+}
+
 script_body() {
-    nft_ruleset | $NFT -f /dev/stdin
+    # Without the "|| return 1" the function answers with the status of
+    # the last set it filled, and a set that is empty on purpose answers
+    # 0 - so a ruleset the kernel refused would be reported as installed.
+    nft_ruleset | $NFT -f /dev/stdin || return 1
     load_address_tables
 }
 
@@ -617,6 +684,154 @@ status_action() {
     exit 3
 }
 
+# Two runs of this script at the same time - an installer and a timer, or
+# an address table reload during an activation - interleave their
+# commands, and the second one works on the first one's half-finished
+# ruleset.  Every command that changes the firewall therefore takes a
+# lock first and waits up to a minute for it.  /run belongs to root, so
+# the file cannot be a planted symlink.  flock comes with util-linux;
+# where it or the lock file is missing, the script runs without the lock
+# rather than not at all.  "reload" runs "$0 start", which finds the lock
+# already held (FWF_LOCKED) instead of waiting for itself.
+FWF_LOCK_FILE=${FWF_LOCK_FILE:-/run/fwf.lock}
+
+fwf_lock() {
+    test -n "$FWF_LOCKED" && return 0
+    command -v flock >/dev/null 2>&1 || return 0
+    (: >>"$FWF_LOCK_FILE") 2>/dev/null || return 0
+    exec 9>>"$FWF_LOCK_FILE"
+    if ! flock -w 60 9; then
+        log "Error: another run of this script still holds $FWF_LOCK_FILE after a minute. Nothing was changed."
+        exit 1
+    fi
+    FWF_LOCKED=1
+    export FWF_LOCKED
+}
+
+# "try" activates the policy and puts back the ruleset that was running
+# before it unless "confirm" follows within the given number of seconds.
+# The saved state is in /run, which is gone after a reboot, like the timer.
+FWF_ROLLBACK_DIR=${FWF_ROLLBACK_DIR:-/run/fwf-rollback}
+
+fwf_timer_stop() {
+    case "$1" in
+        systemd:*) systemctl stop "${1#systemd:}.timer" >/dev/null 2>&1 ;;
+        [0-9]*) kill "$1" >/dev/null 2>&1 ;;
+    esac
+    return 0
+}
+
+fwf_timer_arm() {
+    fwf_token="$(date +%s)-$$"
+    echo "$fwf_token" >"$FWF_ROLLBACK_DIR/token" || return 1
+    if test -d /run/systemd/system && command -v systemd-run >/dev/null 2>&1 &&
+        systemd-run --quiet --no-ask-password --collect \
+            --unit="fwf-rollback-$fwf_token" --on-active="$1" \
+            --timer-property=AccuracySec=1s \
+            --setenv=FWF_LOCK_FILE="$FWF_LOCK_FILE" \
+            --setenv=FWF_ROLLBACK_DIR="$FWF_ROLLBACK_DIR" \
+            /bin/sh "$FWF_ROLLBACK_DIR/restore.sh" rollback "$fwf_token" >/dev/null 2>&1; then
+        echo "systemd:fwf-rollback-$fwf_token" >"$FWF_ROLLBACK_DIR/timer"
+        return 0
+    fi
+    command -v setsid >/dev/null 2>&1 || return 1
+    FWF_LOCKED='' setsid /bin/sh -c 'trap "" HUP; sleep "$1"; exec /bin/sh "$2" rollback "$3"' \
+        fwf-rollback "$1" "$FWF_ROLLBACK_DIR/restore.sh" "$fwf_token" \
+        </dev/null >/dev/null 2>&1 9>&- &
+    echo "$!" >"$FWF_ROLLBACK_DIR/timer"
+}
+
+fwf_timer_rearm() {
+    fwf_old_timer=$(cat "$FWF_ROLLBACK_DIR/timer" 2>/dev/null)
+    fwf_timer_arm "$1" || return 1
+    fwf_timer_stop "$fwf_old_timer"
+}
+
+fwf_try() {
+    case "$1" in
+        '' | *[!0-9]* | 0)
+            log "Error: \"try\" needs the number of seconds to wait for \"confirm\", such as \"$0 try 60\". Nothing was changed."
+            return 1
+            ;;
+    esac
+    if test -f "$FWF_ROLLBACK_DIR/restore.sh"; then
+        log "An earlier activation is still waiting for confirmation; the ruleset from before it stays the one to go back to."
+    else
+        rm -rf "$FWF_ROLLBACK_DIR"
+        mkdir -m 700 "$FWF_ROLLBACK_DIR" || {
+            log "Error: cannot create $FWF_ROLLBACK_DIR. Nothing was changed."
+            return 1
+        }
+        fwf_timer_save "$FWF_ROLLBACK_DIR" || {
+            rm -rf "$FWF_ROLLBACK_DIR"
+            log "Error: the running ruleset cannot be saved in a form that can be loaded again, so it could not be put back. Nothing was changed."
+            return 1
+        }
+        cp "$0" "$FWF_ROLLBACK_DIR/restore.sh" || {
+            rm -rf "$FWF_ROLLBACK_DIR"
+            log "Error: cannot write to $FWF_ROLLBACK_DIR. Nothing was changed."
+            return 1
+        }
+    fi
+    fwf_timer_rearm "$1" || {
+        log "Error: neither systemd-run nor setsid can start a timer. Nothing was changed."
+        fwf_timer_expire
+        return 1
+    }
+    trap '' HUP
+    FWF_TRYING=1 /bin/sh "$0" start
+    fwf_status=$?
+    if test "$fwf_status" -ne 0; then
+        log "Error: the activation failed. The ruleset from before it is put back now."
+        fwf_timer_expire
+        return "$fwf_status"
+    fi
+    fwf_timer_rearm "$1"
+    log "Activated. Run \"$0 confirm\" within $1 seconds, or the ruleset from before it is put back."
+}
+
+fwf_confirm() {
+    test -f "$FWF_ROLLBACK_DIR/restore.sh" || {
+        log "Error: no activation is waiting for confirmation. It was put back when its time ran out, or it was not started with \"try\"."
+        return 1
+    }
+    fwf_timer_stop "$(cat "$FWF_ROLLBACK_DIR/timer" 2>/dev/null)"
+    rm -rf "$FWF_ROLLBACK_DIR"
+    log "Activation confirmed."
+}
+
+fwf_timer_expire() {
+    test -f "$FWF_ROLLBACK_DIR/restore.sh" || return 0
+    if test -n "$1" && test "$1" != "$(cat "$FWF_ROLLBACK_DIR/token" 2>/dev/null)"; then
+        return 0
+    fi
+    test -z "$1" && fwf_timer_stop "$(cat "$FWF_ROLLBACK_DIR/timer" 2>/dev/null)"
+    if fwf_timer_restore "$FWF_ROLLBACK_DIR"; then
+        log "The activation was not confirmed. The ruleset from before it is back in place."
+        fwf_status=0
+    else
+        log "Error: the activation was not confirmed, and the ruleset from before it could not be put back."
+        fwf_status=1
+    fi
+    rm -rf "$FWF_ROLLBACK_DIR"
+    return "$fwf_status"
+}
+
+fwf_rollback() {
+    if test -f "$FWF_ROLLBACK_DIR/restore.sh" && test "$0" != "$FWF_ROLLBACK_DIR/restore.sh"; then
+        exec /bin/sh "$FWF_ROLLBACK_DIR/restore.sh" rollback "$1"
+    fi
+    fwf_timer_expire "$1"
+}
+
+fwf_timer_cancel() {
+    test -n "$FWF_TRYING" && return 0
+    test -f "$FWF_ROLLBACK_DIR/restore.sh" || return 0
+    fwf_timer_stop "$(cat "$FWF_ROLLBACK_DIR/timer" 2>/dev/null)"
+    rm -rf "$FWF_ROLLBACK_DIR"
+    log "An activation started with \"try\" was waiting for confirmation. This run replaces it, so its rollback timer is stopped."
+}
+
 # See how we were called.
 # For backwards compatibility missing argument is equivalent to 'start'
 
@@ -626,8 +841,14 @@ test -z "$cmd" && {
 }
 
 case "$cmd" in
+    status|test_interfaces|test_address_table) ;;
+    *) fwf_lock ;;
+esac
+
+case "$cmd" in
     start)
         log "Activating firewall script generated TIMESTAMP"
+        fwf_timer_cancel
         check_tools
         prolog_commands
         configure_interfaces
@@ -644,6 +865,7 @@ case "$cmd" in
         ;;
 
     stop)
+        fwf_timer_cancel
         check_tools
         stop_action
         RETVAL=$?
@@ -662,24 +884,40 @@ case "$cmd" in
         ;;
 
     reload)
-        $0 stop
         $0 start
         RETVAL=$?
         ;;
 
+    try)
+        fwf_try "$2"
+        RETVAL=$?
+        ;;
+
+    confirm)
+        fwf_confirm
+        RETVAL=$?
+        ;;
+
+    rollback)
+        fwf_rollback "$2"
+        RETVAL=$?
+        ;;
+
     interfaces)
+        check_tools
         configure_interfaces
         RETVAL=$?
         ;;
 
     test_interfaces)
+        check_tools
         FWBDEBUG="echo"
         configure_interfaces
         RETVAL=$?
         ;;
 
     *)
-        echo "Usage $0 [start|stop|status|block|reload|interfaces|test_interfaces]"
+        echo "Usage $0 [start|stop|status|block|reload|try|confirm|rollback|interfaces|test_interfaces]"
         RETVAL=1
         ;;
 
