@@ -528,7 +528,7 @@ table inet fwf_filter {
         #
         # Rule fw-ipv6-3 8 (global)
         #
-        ip daddr { 157.112.176.24, 207.251.84.150 } counter log prefix "RULE 8 -- DENY " level info drop
+        ip daddr { 192.0.2.61, 192.0.2.66 } counter log prefix "RULE 8 -- DENY " level info drop
         #
         # Rule fw-ipv6-3 9 (global)
         #
@@ -588,7 +588,7 @@ table inet fwf_filter {
         #
         # Rule fw-ipv6-3 8 (global)
         #
-        ip daddr { 157.112.176.24, 207.251.84.150 } counter log prefix "RULE 8 -- DENY " level info drop
+        ip daddr { 192.0.2.61, 192.0.2.66 } counter log prefix "RULE 8 -- DENY " level info drop
         #
         # Rule fw-ipv6-3 9 (global)
         #

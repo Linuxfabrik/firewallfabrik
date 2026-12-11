@@ -582,8 +582,8 @@ script_body() {
  #
  echo "Rule 0 (global)"
  #
- $IPTABLES -w 5 -A INPUT -p tcp -m tcp -s 195.15.242.254 --dport 22 -m conntrack --ctstate NEW -j ACCEPT
- $IPTABLES -w 5 -A FORWARD -i + -p tcp -m tcp -s 195.15.242.254 --dport 22 -m conntrack --ctstate NEW -j ACCEPT
+ $IPTABLES -w 5 -A INPUT -p tcp -m tcp -s 192.0.2.10 --dport 22 -m conntrack --ctstate NEW -j ACCEPT
+ $IPTABLES -w 5 -A FORWARD -i + -p tcp -m tcp -s 192.0.2.10 --dport 22 -m conntrack --ctstate NEW -j ACCEPT
  #
  # Rule 1 (global)
  #

@@ -498,7 +498,7 @@ table ip fwf_mangle {
         #
         # Rule mangle_rules 4 (global)
         #
-        ip saddr 157.112.176.24 meta mark 1 ct state new counter accept
+        ip saddr 192.0.2.61 meta mark 1 ct state new counter accept
         #
         # Rule mangle_rules 5 (global)
         #
@@ -519,7 +519,7 @@ table ip fwf_mangle {
         #
         # Rule mangle_rules 13 (global)
         #
-        ip saddr != 157.112.176.24 meta mark 1 ct state new counter accept
+        ip saddr != 192.0.2.61 meta mark 1 ct state new counter accept
         #
         # Rule mangle_rules 14 (global)
         #
@@ -535,7 +535,7 @@ table ip fwf_mangle {
         #
         # Rule mangle_rules 4 (global)
         #
-        ip saddr 157.112.176.24 meta mark 1 ct state new counter accept
+        ip saddr 192.0.2.61 meta mark 1 ct state new counter accept
         #
         # Rule mangle_rules 5 (global)
         #
