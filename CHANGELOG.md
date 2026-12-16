@@ -15,6 +15,10 @@ Compiler (iptables, nftables):
 
 * a rule with a connection limit (connlimit) no longer counts as shadowing the rule below it
 
+Standard library:
+
+* the Active Directory group covers domain logon, password changes and domain controller replication (kpasswd, LDAP over UDP, NTP, dynamic RPC ports), and no longer opens NetBIOS and WINS ("Update Standard Library")
+
 
 ## [v3.7.4] - 2026-11-16
 

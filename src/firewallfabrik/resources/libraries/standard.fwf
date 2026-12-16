@@ -631,17 +631,23 @@ libraries:
       children:
       - type: 'ServiceGroup'
         name: 'Active Directory'
+        comment: 'Domain controller services for domain members and for replication between domain controllers. RPC negotiates its ports through the endpoint mapper (TCP 135) and answers on the dynamic range, TCP 49152-65535. LDAP over UDP locates a domain controller (CLDAP); NTP synchronizes the clocks Kerberos depends on. NetBIOS and WINS are only needed by legacy clients, see "Windows NT".'
         members:
-        - 'Library:Standard/ServiceGroup:Services/ServiceGroup:Groups/ServiceGroup:Windows NT'
-        - 'Library:Standard/ServiceGroup:Services/ServiceGroup:TCP/TCPService:LDAP GC 3268'
-        - 'Library:Standard/ServiceGroup:Services/ServiceGroup:TCP/TCPService:LDAP GC SSL 3269'
-        - 'Library:Standard/ServiceGroup:Services/ServiceGroup:TCP/TCPService:SMB 445'
         - 'Library:Standard/ServiceGroup:Services/ServiceGroup:TCP/TCPService:DNS 53'
         - 'Library:Standard/ServiceGroup:Services/ServiceGroup:TCP/TCPService:Kerberos 88'
         - 'Library:Standard/ServiceGroup:Services/ServiceGroup:TCP/TCPService:LDAP 389'
+        - 'Library:Standard/ServiceGroup:Services/ServiceGroup:TCP/TCPService:LDAP GC 3268'
+        - 'Library:Standard/ServiceGroup:Services/ServiceGroup:TCP/TCPService:LDAP GC SSL 3269'
         - 'Library:Standard/ServiceGroup:Services/ServiceGroup:TCP/TCPService:LDAPS 636'
+        - 'Library:Standard/ServiceGroup:Services/ServiceGroup:TCP/TCPService:MS-RPC 135'
+        - 'Library:Standard/ServiceGroup:Services/ServiceGroup:TCP/TCPService:RPC dynamic 49152-65535'
+        - 'Library:Standard/ServiceGroup:Services/ServiceGroup:TCP/TCPService:SMB 445'
+        - 'Library:Standard/ServiceGroup:Services/ServiceGroup:TCP/TCPService:kpasswd 464'
         - 'Library:Standard/ServiceGroup:Services/ServiceGroup:UDP/UDPService:DNS 53'
         - 'Library:Standard/ServiceGroup:Services/ServiceGroup:UDP/UDPService:Kerberos 88'
+        - 'Library:Standard/ServiceGroup:Services/ServiceGroup:UDP/UDPService:LDAP 389'
+        - 'Library:Standard/ServiceGroup:Services/ServiceGroup:UDP/UDPService:NTP 123'
+        - 'Library:Standard/ServiceGroup:Services/ServiceGroup:UDP/UDPService:kpasswd 464'
       - type: 'ServiceGroup'
         name: 'DHCP'
         members:
@@ -6119,6 +6125,25 @@ libraries:
           rst: false
           syn: false
           fin: false
+      - type: 'TCPService'
+        name: 'RPC dynamic 49152-65535'
+        comment: 'Dynamic port range of Microsoft RPC (Windows Server 2008 and later), negotiated through the endpoint mapper on TCP 135. Used by Active Directory replication, among others.'
+        dst_range_start: 49152
+        dst_range_end: 65535
+        tcp_flags:
+          urg: false
+          ack: false
+          psh: false
+          rst: false
+          syn: false
+          fin: false
+        tcp_flags_masks:
+          urg: false
+          ack: false
+          psh: false
+          rst: false
+          syn: false
+          fin: false
       - type: TCPService
         name: RRH 753
         comment: Reverse Routing Header (RRH)
@@ -8396,6 +8421,11 @@ libraries:
         comment: L2TP/IPsec, for establishing an initial connection
         dst_range_start: 1707
         dst_range_end: 1707
+      - type: 'UDPService'
+        name: 'LDAP 389'
+        comment: 'Connectionless LDAP (CLDAP). Active Directory clients use it to locate a domain controller.'
+        dst_range_start: 389
+        dst_range_end: 389
       - type: UDPService
         name: Linux-HA 694
         comment: Linux-HA high-availability heartbeat
