@@ -1112,29 +1112,106 @@ Swatch should monitor log file */var/log/auth.log* on Debian and Ubuntu or */var
 
 ## Using an Address Table Object to Block Access from Large Lists of IP Addresses
 
-This section demonstrates how address blocks registered to whole countries can be blocked by the iptables firewall. FirewallFabrik makes generating configuration for this simple. This recipe follows the idea outlined in the HOWTO found on HowtoForge at <http://www.howtoforge.com/blocking-ip-addresses-of-any-country-with-iptables> and in this blog: <http://blogama.org/node/62>.
+This recipe restricts traffic by country: either only the listed countries get in, or the listed countries stay out. Both work the same way. A file on the firewall holds the address blocks of the countries, an Address Table object (see [Address Tables Object](05%20-%20Working%20with%20Objects.md#address-tables-object)) set to "Run Time" points at that file, and a policy rule uses the object. The list can then be refreshed on the firewall without compiling and installing the policy again.
 
-The blocking method described in the original HOWTO and in this recipe becomes possible because of the service provided by <http://blogama.org> where they make files with lists of IP addresses registered to different countries available for download using URLs such as
+On nftables the addresses live in a named set, one for IPv4 and one for IPv6. On iptables they live in an ipset if the module "set" is enabled for the firewall (see [Using Address Tables with iptables IP Sets](05%20-%20Working%20with%20Objects.md#using-address-tables-with-iptables-ip-sets)). Do not use "Compile Time" for country lists: the addresses would become part of the generated script, and every refresh would need a compile and an install.
 
-``` text
-http://blogama.org/country_query.php?country=CCODE1,CCODE2,...
-```
+### Choosing a Country List
 
-Here CCODE1, CCODE2 and so on are ISO 3166 country codes.
+There are two kinds of lists, and they answer different questions:
 
-We start with creating Address Table object (See Section 5.2.14) with name "blocklist":
+- Registry lists say in which country an address block was registered with a regional internet registry (RIR). A block registered in one country can be used in another, which is common for hosting and cloud providers.
+- Geolocation databases estimate where an address is actually used. They are closer to "where is the client", but they are estimates, and the free editions are less accurate than the commercial ones.
+
+| List | Kind | Licence | Format |
+|---|---|---|---|
+| [ipverse/country-ip-blocks](https://github.com/ipverse/country-ip-blocks) | Registry, all five RIRs, updated daily | CC0 | One prefix per line, one IPv4 and one IPv6 file per country |
+| [DB-IP IP to Country Lite](https://db-ip.com/db/download/ip-to-country-lite) | Geolocation, updated monthly | CC BY 4.0, attribution required | CSV with address ranges and country code |
+| [MaxMind GeoLite2 Country](https://dev.maxmind.com/geoip/geolite2-free-geolocation-data/) | Geolocation | GeoLite2 EULA, account required | CSV with prefixes and country ID |
+
+The ipverse files are the simplest choice: they need no account and no conversion, and an Address Table reads them as they are. Use a geolocation database if it matters where the clients really are, and convert its CSV to one address or prefix per line.
+
+Whichever list you choose, treat it as a way to cut down noise, not as access control. VPNs, cloud providers and mobile roaming put clients into address blocks of other countries.
+
+### The Address Table Object
+
+Create one Address Table object per purpose rather than one per country, for example "geo_allow" for the countries that may log in and "geo_block" for the countries that stay out. Set it to "Run Time" and enter the path the file has on the firewall, for example `/etc/fwf/geo_allow.txt`.
 
 ![Address Table Object Using the File "/tmp/iptables-blocklist.txt".](img/cookbook-076.png)
 
-Since the object is configured as "run-time", the FirewallFabrik policy compiler generates configuration in a such way that addresses will be read at the time when policy is activated on the firewall machine. This can be achieved in different ways, for example the iptables compiler generates a shell script fragment that reads addresses, or if the firewall supports iptables module "ipset", the generated script will use it (Section 5.2.14.1). You do not have to recompile policy if you use "Run time" Address Table object every time the list of IP addresses is updated. If the generated script uses the ipset module, you only need to run the command on the firewall to reload addresses in the tables maintained by ipset in memory. If the generated firewall uses a shell script that reads the file, as is the case with iptables firewall that does not have the module ipset, then the same script needs to be re-run to pick up changes.
+The screenshots in this recipe show an object named "blocklist".
 
-Now we can use this object in the policy rules. To follow original HOWTO closely, I am added rules to control packets coming from the addresses in the list to the firewall, as well as packets going from the firewall to addresses in the list. My goal in this recipe was to reproduce rules found in the original HOWTO as close as possible.
+The file holds one address or prefix per line and may mix IPv4 and IPv6. Lines and line ends starting with "#" or ";" are comments. If the rule set covers both address families, the firewall script loads the IPv4 lines into one set and the IPv6 lines into a second one.
+
+### Allowing Only Certain Countries
+
+The recommended form limits a single service. The rule accepts SSH to the firewall from the listed countries only, the rule below it keeps HTTPS open to everyone, and everything else ends in the catch-all rule:
+
+| Source | Destination | Service | Interface | Direction | Action |
+|---|---|---|---|---|---|
+| geo_allow | firewall | ssh | outside | Inbound | Accept |
+| Any | firewall | https | outside | Inbound | Accept |
+| Any | Any | Any | All | Inbound | Deny |
+
+Generated for nftables:
+
+``` text
+iifname "eth0" ip saddr @geo_allow tcp dport 22 ct state new counter accept
+iifname "eth0" tcp dport 443 ct state new meta nfproto ipv4 counter accept
+ct state new meta nfproto ipv4 counter drop
+iifname "eth0" ip6 saddr @geo_allow_v6 tcp dport 22 ct state new counter accept
+iifname "eth0" tcp dport 443 ct state new meta nfproto ipv6 counter accept
+ct state new meta nfproto ipv6 counter drop
+```
+
+To shut out every other country for all services, put a rule with the negated object at the top of the policy (right-click the object in Source and select Negate):
+
+| Source | Destination | Service | Interface | Direction | Action |
+|---|---|---|---|---|---|
+| not geo_allow | Any | Any | outside | Inbound | Deny |
+
+``` text
+iifname "eth0" ip saddr != @geo_allow ct state new counter drop
+iifname "eth0" ip6 saddr != @geo_allow_v6 ct state new counter drop
+```
+
+This rule drops every new connection whose source is not in the file. That includes addresses no country list contains, such as private networks behind this interface and IPv6 link-local addresses (`fe80::/10`). Add what has to stay reachable to the file, or keep the rule on an interface that faces the Internet only.
+
+### Blocking Certain Countries
+
+Put a Deny rule with the object in Source at the top of the policy:
+
+| Source | Destination | Service | Interface | Direction | Action |
+|---|---|---|---|---|---|
+| geo_block | Any | Any | outside | Inbound | Deny |
+
+``` text
+iifname "eth0" ip saddr @geo_block ct state new counter drop
+iifname "eth0" ip6 saddr @geo_block_v6 ct state new counter drop
+```
+
+A second rule with the object in Destination and direction Outbound also stops the firewall from talking to these addresses:
 
 ![Policy Rules Using an Address Table Object.](img/cookbook-077.png)
 
-In the rule \#1 address table object is in source, the firewall object is in destination, the direction is "inbound", and the action is "deny". This rule matches and drops packets coming from the addresses in the list to the firewall. The second rule reverses source and destination and makes direction "outbound" to match packets sent by the firewall to addresses in the list.
+Both rules compiled for iptables with the module "set":
 
-Here is how the generated commands look like for the iptables firewall without module "ipset":
+``` text
+# Rule 0 (global)
+#
+echo "Rule 0 (global)"
+#
+$IPTABLES -A INPUT -m set  --set blocklist src  -j DROP
+#
+# Rule 1 (global)
+#
+echo "Rule 1 (global)"
+#
+$IPTABLES -A OUTPUT -m set  --set blocklist dst  -j DROP
+#
+```
+
+Without the module "set", the iptables script reads the file when it starts and writes one command per address, so it has to run again after every change of the file:
 
 ``` text
 # Rule 1 (global)
@@ -1154,40 +1231,60 @@ grep -Ev '^#|^;|^\s*$' /tmp/iptables-blocklist.txt | while read L ; do
 done
 ```
 
-A few comments. The script generated by FirewallFabrik assumes comments in the file that holds IP addresses can start with the characters '#', ';' or '\*'. It also expects the file to hold one address per line and anything after the address on any line is assumed to be a comment too. This format is slightly expanded compared to the format of files produced by blogama.org which makes script commands slightly more complex. It is also possible that generated script can be somewhat optimized.
+### Keeping the List Current
 
-If the firewall supports the module ipset (See Section 5.2.14.1 for more details about that), the generated iptables commands look like this:
+Address blocks change hands, so refresh the file regularly, for example once a day from a systemd timer or from cron. The following script downloads the ipverse files of three countries, checks the result, replaces the file and loads it into the running firewall. `guardian.fw` stands for the name of your firewall script.
 
-``` text
-# Rule 0 (global)
-#
-echo "Rule 0 (global)"
-#
-$IPTABLES -A INPUT -m set  --set blocklist src  -j DROP
-#
-# Rule 1 (global)
-#
-echo "Rule 1 (global)"
-#
-$IPTABLES -A OUTPUT -m set  --set blocklist dst  -j DROP
-#
+``` bash
+#!/usr/bin/env bash
+# Refresh a country list and load it into the running firewall.
+set -o errexit -o nounset -o pipefail
+
+COUNTRIES='at ch de'
+FILE='/etc/fwf/geo_allow.txt'
+FIREWALL_SCRIPT='/etc/fwf/guardian.fw'
+MIN_PREFIXES=1000
+TABLE='geo_allow'
+URL='https://raw.githubusercontent.com/ipverse/country-ip-blocks/master/country'
+
+tmp=$(mktemp "$FILE.XXXXXX")
+trap 'rm --force "$tmp"' EXIT
+
+for country in $COUNTRIES; do
+    for family in ipv4 ipv6; do
+        curl --fail --location --max-time 60 --show-error --silent \
+            "$URL/$country/$family-aggregated.txt" >> "$tmp"
+    done
+done
+
+# Anything that is neither a comment nor a prefix means the download did not
+# return a list, and a list that is far too short would lock everybody out.
+if grep --extended-regexp --invert-match --quiet \
+    '^(#.*|[0-9A-Fa-f:.]+/[0-9]+)$' "$tmp"; then
+    echo "$TABLE: unexpected content, keeping the old list" >&2
+    exit 1
+fi
+prefixes=$(grep --count --invert-match '^#' "$tmp" || true)
+if [ "$prefixes" -lt "$MIN_PREFIXES" ]; then
+    echo "$TABLE: only $prefixes prefixes, keeping the old list" >&2
+    exit 1
+fi
+
+chmod 0644 "$tmp"
+mv "$tmp" "$FILE"
+trap - EXIT
+"$FIREWALL_SCRIPT" reload_address_table "$TABLE" "$FILE" -4
+"$FIREWALL_SCRIPT" reload_address_table "$TABLE" "$FILE" -6
 ```
 
-Finally, to make this work and do something useful, we need to download the addresses of the countries we want to block and put them in the file "/tmp/iptables-blocklist.txt". As the author of the original HOWTO suggests in <http://blogama.org/node/62> this can be done with wget. A simple script like this does the job:
+Things to know:
 
-``` text
-COUNTRIES="AK,AR"
-wget -c --output-document=/tmp/iptables-blocklist.txt \
-    http://blogama.org/country_query.php?country=$COUNTRIES
-```
-
-This command should probably be put in a script which should run from cron once a month or so. The same script should also reload ip addresses in the ipset list after it updates the address table file to make sure firewall picks up the change. To reload IP addresses from the file on the iptables with ipset module, run the script with command line option "reload_address_table":
-
-``` text
-/etc/fwf.sh reload_address_table blocklist /etc/blocklist_file.txt
-```
-
-A script compiled for nftables takes the same command; there the addresses live in a named nftables set rather than in an ipset, so no extra package is needed. If the address table is resolved at compile time, or the firewall does not support module ipset, you just need to re-run the firewall script to update the rules with new ip addresses.
+- `reload_address_table` reloads the IPv4 addresses unless it is called with `-6`, so a list with both address families needs both calls. On iptables the command needs the module "set".
+- A reload with an empty file empties the set. A Deny rule on that set then blocks nothing, and an Accept rule lets nobody in. This is why the script checks the download before it replaces the file. Set `MIN_PREFIXES` to a value that fits your countries.
+- If the file holds a line that is not an address, nftables refuses the whole reload and the set keeps the addresses it had.
+- The firewall script stops before it loads any rules if the file is missing, so create the file before the first installation.
+- The rules match new connections. A connection that is already established is not cut off when its source leaves an allow list or enters a block list.
+- `guardian.fw test_address_table geo_allow 198.51.100.7` tells by its exit code whether an address is in the list, which is handy for a monitoring check.
 
 # Examples of NAT Rules
 
