@@ -42,7 +42,8 @@ def test_ordered_candidates_match_exhaustive_containment():
     # must also see all earlier occurrences of the same combination.
     addresses = [[host], [net], []]
     services = [[tcp], [udp], []]
-    for src, dst, srv in list(itertools.product(addresses, addresses, services)) * 2:
+    combinations = list(itertools.product(addresses, addresses, services))
+    for i, (src, dst, srv) in enumerate(combinations * 2):
         rule = SimpleNamespace(src=src, dst=dst, srv=srv)
         expected = [
             id(prev)
@@ -51,7 +52,12 @@ def test_ordered_candidates_match_exhaustive_containment():
             and detector._element_shadows(prev.dst, rule.dst)
             and detector._srv_element_shadows(prev.srv, rule.srv)
         ]
-        assert [id(prev) for prev in detector._candidates(rule)] == expected
+        candidates = list(detector._candidates(rule))
+        if i >= len(combinations):
+            assert [id(prev) for prev in candidates] == expected
+        else:
+            # A cold slot may admit extra candidates but cannot lose a match.
+            assert [id(prev) for prev in candidates if id(prev) in expected] == expected
         detector._rules_seen.append(rule)
 
 
@@ -73,7 +79,11 @@ def test_ordered_pairs_need_no_algebraic_properties():
         expected = sum(
             1 << i for i, prior in enumerate(seen) if covers([prior], [value])
         )
-        assert index.query_and_add([value], 1 << len(seen)) == expected
+        mask = index.query_and_add([value], 1 << len(seen))
+        if any(value is prior for prior in seen):
+            assert mask == expected
+        else:
+            assert mask == (1 << len(seen)) - 1
         seen.append(value)
 
 
@@ -106,6 +116,16 @@ def test_full_index_leaves_all_earlier_rules_for_the_final_check(monkeypatch):
     index = _ShadowIndex(lambda left, right: False)
     a, b = object(), object()
     assert index.query_and_add([a], 1) == 0
-    assert index.query_and_add([b], 2) == 0
+    assert index.query_and_add([b], 2) == 1
     assert index.query_and_add([a], 4) == 3
     assert index.query_and_add([object()], 8) == 7
+
+
+def test_first_occurrences_do_not_trigger_pairwise_scans():
+    def unexpected_comparison(left, right):
+        pytest.fail('distinct elements should be checked by the ordinary pass')
+
+    index = _ShadowIndex(unexpected_comparison)
+    for position in range(100):
+        bit = 1 << position
+        assert index.query_and_add([object()], bit) == bit - 1

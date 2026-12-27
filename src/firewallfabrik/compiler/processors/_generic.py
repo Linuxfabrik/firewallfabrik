@@ -864,21 +864,23 @@ class _ShadowIndex:
         self._covering: dict[int, tuple[int, list[int]]] = {}
 
     def query_and_add(self, element, bit: int) -> int:
-        """Return earlier positions that cover element, then record bit."""
+        """Return possible earlier matches for this slot and record bit."""
         if len(self._elements) >= self._MAX_ELEMENTS:
             return bit - 1
         key = tuple(map(id, element))
         if key not in self._keys:
             self._keys[key] = len(self._elements)
             self._elements.append(list(element))
-            self._masks.append(0)
+            # Defer a full scan until the element recurs. With unique
+            # objects the ordinary rule check can stop at an early match.
+            self._masks.append(bit)
+            return bit - 1
         index = self._keys[key]
 
         # A repeated element may now have new supersets. Reuse the previous
         # matches but always read their current masks, including later uses.
         start, matches = self._covering.get(index, (0, []))
-        # Compare an element to itself only once it has an earlier position.
-        stop = len(self._elements) if self._masks[index] else index
+        stop = len(self._elements)
         for previous in range(start, stop):
             if self._contains(self._elements[previous], element):
                 matches.append(previous)
@@ -989,6 +991,9 @@ class DetectShadowing(BasicRuleProcessor):
         candidates = self._sources.query_and_add(rule.src, bit)
         candidates &= self._destinations.query_and_add(rule.dst, bit)
         candidates &= self._services.query_and_add(rule.srv, bit)
+        if candidates == bit - 1:
+            yield from self._rules_seen
+            return
         while candidates:
             # Visit the earliest match first, preserving warning order.
             lowest = candidates & -candidates
