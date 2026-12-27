@@ -18,6 +18,7 @@ Documentation:
 Compiler (iptables, nftables):
 
 * a rule that excludes one address of the firewall together with a network or address range no longer accepts connections to, or from, the firewall's other addresses inside that network or range
+* the script activates where `flock` is the one of busybox, as on OpenWrt, instead of stopping at the lock ([#232](https://github.com/Linuxfabrik/firewallfabrik/issues/232))
 
 
 ## [v3.7.5] - 2026-12-16
