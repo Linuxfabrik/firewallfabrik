@@ -48,20 +48,11 @@ _NFT_RULES_RE = re.compile(r"<<'NFT_RULES'\n(.*?)\nNFT_RULES", re.S)
 # A user or group a rule matches on, named rather than numbered.
 _SOCKET_OWNER_RE = re.compile(r'meta (skuid|skgid) (?:!= )?([A-Za-z_][\w.-]*)')
 
-# These two hold a rule matching a DNS name written out literally, from
-# before the compiler learned to fill a named set at activation time
-# instead.  They depend on what the name resolved to when they were
-# generated, so they are deliberately not regenerated, and nft refuses a
-# name with more than one address.
-_DNS_DEPENDENT = {'firewall33.fw', 'firewall33-1.fw'}
-
 pytestmark = pytest.mark.skipif(not CAN_ASK_NFT, reason=SKIP_REASON)
 
 
 def _rulesets() -> list[Path]:
-    return sorted(
-        f for f in EXPECTED_OUTPUT_DIR.rglob('*.fw') if f.name not in _DNS_DEPENDENT
-    )
+    return sorted(EXPECTED_OUTPUT_DIR.rglob('*.fw'))
 
 
 @pytest.mark.parametrize(

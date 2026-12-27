@@ -684,7 +684,7 @@ table inet fwf_filter {
         #
         # Rule 24 (global)
         #
-        ip daddr { 157.112.176.24, 207.251.84.150 } counter log prefix "RULE 24 -- DENY " level info drop
+        ip daddr { 192.0.2.61, 192.0.2.66 } counter log prefix "RULE 24 -- DENY " level info drop
         #
         # Rule 32 (global)
         #
@@ -815,7 +815,7 @@ table inet fwf_filter {
         #
         # Rule 24 (global)
         #
-        ip daddr { 157.112.176.24, 207.251.84.150 } counter log prefix "RULE 24 -- DENY " level info drop
+        ip daddr { 192.0.2.61, 192.0.2.66 } counter log prefix "RULE 24 -- DENY " level info drop
         #
         # Rule 30 (global)
         #

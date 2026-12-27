@@ -30,6 +30,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
 
 import sqlalchemy
+from fake_dns import fake_dns
 from normalize import normalize_ipt, normalize_nft
 
 import firewallfabrik.core
@@ -150,7 +151,8 @@ def compile_and_update(
                 driver.source_dir = str(fwf_path.parent)
                 driver.file_name_setting = f'{fw_name}.fw'
 
-                result = driver.run(cluster_id='', fw_id=fw_id, single_rule_id='')
+                with fake_dns():
+                    result = driver.run(cluster_id='', fw_id=fw_id, single_rule_id='')
 
                 if driver.all_errors or result:
                     msg = result or '; '.join(driver.all_errors)

@@ -22,6 +22,7 @@ pytest --verbose tests/test_compiler_nft.py
 ```
 tests/
 ├── conftest.py                          # Shared fixtures (compile helpers, test case discovery)
+├── fake_dns.py                          # Fixed resolver for compile-time DNS names
 ├── normalize.py                         # Output normalization (strip timestamps, chain hashes, etc.)
 ├── update_expected_output.py            # Script to regenerate expected output files
 ├── test_addr_contains.py                # Address containment / shadowing detection unit tests
@@ -67,6 +68,7 @@ In addition to compiler output regression tests, FirewallFabrik includes unit te
 2. **Tests** are auto-discovered from the expected output directory structure. For each `tests/expected-output/<platform>/<fixture_name>/<fw_name>.fw`, a parametrized test case is generated.
 3. The test compiles the fixture, passes the output through a **normalize** function (which replaces timestamps, version strings, and iptables chain name hashes with stable placeholders), and compares the result against the expected output file.
 4. **Expected output files** are stored in their normalized form, so they are deterministic and diff-friendly.
+5. **DNS names** that the compiler resolves at compile time are answered from the table in `tests/fake_dns.py`, during the tests and in `update_expected_output.py` alike, so the expected output does not depend on the network. A name missing from the table does not resolve. A fixture with a new compile-time DNS name adds it there, with addresses from RFC 5737 and RFC 3849, in the address families the test needs.
 
 ### Normalization
 
