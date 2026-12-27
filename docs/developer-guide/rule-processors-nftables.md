@@ -69,11 +69,11 @@ Errors reported:
 
 ### `SplitIfSrcNegAndFw` — Split
 
-Splits rules where Src is negated and contains firewall-like objects. Creates an OUTPUT chain rule for the FW objects (keeping negation) and passes through non-FW objects with a `no_output_chain` option. Skips rules that already have a chain assigned or have `Inbound` direction.
+Splits rules where Src is negated and contains firewall-like objects. Creates an OUTPUT chain rule with the whole negated list, because a network in it can hold an address of the firewall, and passes through non-FW objects with a `no_output_chain` option. Skips rules that already have a chain assigned or have `Inbound` direction.
 
 ### `SplitIfDstNegAndFw` — Split
 
-Mirror of `SplitIfSrcNegAndFw` for Dst. Creates an INPUT chain rule for FW objects (keeping negation) and passes through non-FW objects with a `no_input_chain` option. Skips rules that already have a chain assigned or have `Outbound` direction.
+Mirror of `SplitIfSrcNegAndFw` for Dst. Creates an INPUT chain rule with the whole negated list and passes through non-FW objects with a `no_input_chain` option. Skips rules that already have a chain assigned or have `Outbound` direction.
 
 ### `NftNegation` — Transform
 

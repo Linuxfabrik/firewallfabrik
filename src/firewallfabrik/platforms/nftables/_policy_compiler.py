@@ -1697,14 +1697,22 @@ class SplitIfSrcNegAndFw(PolicyRuleProcessor):
             self.tmp_queue.append(rule)
             return True
 
-        # Rule A: OUTPUT chain with FW objects (still negated)
+        # Rule A: OUTPUT chain, still negated, with the whole list.
+        # Firewall Builder keeps the firewall's objects only
+        # (PolicyCompiler_ipt.cpp, splitIfSrcNegAndFw). A network or a
+        # range is not one of them and can still hold an address the
+        # firewall sends from, so leaving it out lets OUTPUT accept what
+        # the rule excludes. Verified against Firewall Builder 5.3.7.
         r = rule.clone()
-        r.src = fw_likes
+        r.src = list(rule.src)
         r.ipt_chain = 'output'
         r.direction = Direction.Outbound
         self.tmp_queue.append(r)
 
-        # Rule B: original with non-FW objects only
+        # Rule B: original with non-FW objects only. The other chains
+        # do not see the firewall as source, so its objects exclude
+        # nothing there. Keeping them would let a forwarded packet that
+        # forges an address of the firewall past a Deny rule.
         rule.src = not_fw_likes
         if not not_fw_likes:
             rule.set_neg('src', False)
@@ -1742,14 +1750,21 @@ class SplitIfDstNegAndFw(PolicyRuleProcessor):
             self.tmp_queue.append(rule)
             return True
 
-        # Rule A: INPUT chain with FW objects (still negated)
+        # Rule A: INPUT chain, still negated, with the whole list.
+        # Firewall Builder keeps the firewall's objects only
+        # (PolicyCompiler_ipt.cpp, splitIfDstNegAndFw). A network or a
+        # range is not one of them and can still hold an address of the
+        # firewall, so leaving it out lets INPUT accept what the rule
+        # excludes. Verified against Firewall Builder 5.3.7.
         r = rule.clone()
-        r.dst = fw_likes
+        r.dst = list(rule.dst)
         r.ipt_chain = 'input'
         r.direction = Direction.Inbound
         self.tmp_queue.append(r)
 
-        # Rule B: original with non-FW objects only
+        # Rule B: original with non-FW objects only. The other chains
+        # do not see the firewall as destination, so its objects exclude
+        # nothing there.
         rule.dst = not_fw_likes
         if not not_fw_likes:
             rule.set_neg('dst', False)

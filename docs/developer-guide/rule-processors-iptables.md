@@ -288,12 +288,16 @@ Handles the special case where Src has negation AND contains the firewall
 AND direction is not Inbound. The firewall must be split out before general
 negation expansion:
 
-1. Creates an OUTPUT rule with only the firewall objects in Src.
+1. Creates an OUTPUT rule with the whole negated list. Firewall Builder
+   keeps only the firewall objects there, which lets the firewall send from
+   an address a network in the list holds (see
+   [Intentional deviations](implementation-status.md#intentional-deviations)).
 2. Original rule keeps the non-firewall objects with negation flag preserved.
 
 ### `splitIfDstNegAndFw` (h:593 / cpp:2089) — Split
 
-Mirror for Dst with direction not Outbound.
+Mirror for Dst with direction not Outbound: the INPUT rule carries the
+whole negated list (`tests/test_negated_fw_and_network.py`).
 
 ### `splitIfSrcMatchingAddressRange` / `splitIfDstMatchingAddressRange` (h:496-502) — Split
 

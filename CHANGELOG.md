@@ -13,6 +13,12 @@ Documentation:
 
 * the cookbook recipe for country lists covers nftables, allowing or blocking countries, a current data source and a script that keeps the list up to date
 
+### Fixed
+
+Compiler (iptables, nftables):
+
+* a rule that excludes one address of the firewall together with a network or address range no longer accepts connections to, or from, the firewall's other addresses inside that network or range
+
 
 ## [v3.7.5] - 2026-12-16
 

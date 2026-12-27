@@ -234,6 +234,18 @@ how a report stops being read.
   or a count up to a lower one.  The Firewall Builder iptables reference of
   `test-shadowing-3` reports no shadowing for its connlimit rule set
   either.
+- **`SplitIf{Src,Dst}NegAndFw` keep the whole negated list on the rule for
+  the firewall's own chain.**  Firewall Builder gives the INPUT (or OUTPUT)
+  rule the objects `complexMatch` counts as the firewall and the rule for
+  the other chains the rest.  A network or an address range is not the
+  firewall, but it can hold another of its addresses, so "accept, except
+  to eth0 and into network B" accepted a connection to the address the
+  firewall has in network B.
+  The rule for the other chains is unchanged: the firewall is neither
+  source nor destination of a forwarded packet, and naming its addresses
+  there would exempt a packet that forges one from a Deny rule.  Both
+  platforms and both address families; verified against Firewall Builder
+  5.3.7, which writes the half list.
 - `VerifyScriptLiterals` (`compiler/processors/_generic.py`) asks a
   question none of those do: three objects cannot be resolved by the
   compiler, so their names travel into the generated shell script and are

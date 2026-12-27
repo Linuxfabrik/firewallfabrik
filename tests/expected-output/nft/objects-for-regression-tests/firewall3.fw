@@ -400,7 +400,7 @@ table ip fwf_filter {
         # Rule 11 (eth1)
         #
         # Anti-spoofing rule
-        oifname "eth1" ip saddr != { 22.22.22.22, 192.168.1.1, 192.168.2.1 } counter log level debug drop
+        oifname "eth1" ip saddr != { 22.22.22.22, 192.168.1.0/24, 192.168.1.1, 192.168.2.1 } counter log level debug drop
         #
         # Rule 21 (global)
         #
