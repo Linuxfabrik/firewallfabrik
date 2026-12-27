@@ -9,6 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+Compiler (iptables, nftables):
+
+* shadow checks run faster on large policies that reuse addresses and services ([#247](https://github.com/Linuxfabrik/firewallfabrik/issues/247))
+
 Documentation:
 
 * the cookbook recipe for country lists covers nftables, allowing or blocking countries, a current data source and a script that keeps the list up to date
