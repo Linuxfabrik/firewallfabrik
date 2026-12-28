@@ -843,12 +843,61 @@ class EliminateDuplicatesInSRV(BasicRuleProcessor):
         return True
 
 
+class _ShadowIndex:
+    """Index one slot of the atomic rules in a single shadowing pass.
+
+    A bit represents the position in _rules_seen. Cache containment between
+    distinct elements, not between rules. Keep the objects alive so their
+    identity keys remain valid even for transient objects without a database ID.
+    The pass reads but never mutates these expanded objects.
+    """
+
+    # Bound the number of cached pairs for slots with little reuse.
+    # The other slots can still narrow the search.
+    _MAX_ELEMENTS = 1024
+
+    def __init__(self, contains):
+        self._contains = contains
+        self._keys: dict[tuple[int, ...], int] = {}
+        self._elements: list[list] = []
+        self._masks: list[int] = []
+        self._covering: dict[int, tuple[int, list[int]]] = {}
+
+    def query_and_add(self, element, bit: int) -> int:
+        """Return possible earlier matches for this slot and record bit."""
+        if len(self._elements) >= self._MAX_ELEMENTS:
+            return bit - 1
+        key = tuple(map(id, element))
+        if key not in self._keys:
+            self._keys[key] = len(self._elements)
+            self._elements.append(list(element))
+            # Defer a full scan until the element recurs. With unique
+            # objects the ordinary rule check can stop at an early match.
+            self._masks.append(bit)
+            return bit - 1
+        index = self._keys[key]
+
+        # A repeated element may now have new supersets. Reuse the previous
+        # matches but always read their current masks, including later uses.
+        start, matches = self._covering.get(index, (0, []))
+        stop = len(self._elements)
+        for previous in range(start, stop):
+            if self._contains(self._elements[previous], element):
+                matches.append(previous)
+        self._covering[index] = stop, matches
+        result = 0
+        for previous in matches:
+            result |= self._masks[previous]
+        self._masks[index] |= bit
+        return result
+
+
 class DetectShadowing(BasicRuleProcessor):
-    """Detect rule shadowing — abort if an earlier rule completely covers a later one.
+    """Warn when an earlier rule covers a later one.
 
     Corresponds to C++ PolicyCompiler::DetectShadowing.
     Accumulates rules and for each new rule checks whether any previously
-    seen rule is more general (shadows it).  Aborts compilation on the
+    seen rule is more general (shadows it).  Reports the
     first match.
 
     Rules with negation, Branch/Continue/Return/Accounting actions,
@@ -858,6 +907,9 @@ class DetectShadowing(BasicRuleProcessor):
     def __init__(self, name: str = 'Detect shadowing') -> None:
         super().__init__(name)
         self._rules_seen: list[CompRule] = []
+        self._sources = _ShadowIndex(self._element_shadows)
+        self._destinations = _ShadowIndex(self._element_shadows)
+        self._services = _ShadowIndex(self._srv_element_shadows)
         # Each logical rule may expand into several compiled variants
         # (e.g. one per interface / address family).  Without deduplication
         # the same "Rule X shadows Rule Y below it" message is emitted
@@ -900,7 +952,7 @@ class DetectShadowing(BasicRuleProcessor):
         ):
             return True
 
-        for prev in self._rules_seen:
+        for prev in self._candidates(rule):
             if prev.abs_rule_number == rule.abs_rule_number:
                 continue
             if self._rule_shadows(prev, rule):
@@ -931,6 +983,22 @@ class DetectShadowing(BasicRuleProcessor):
 
         self._rules_seen.append(rule)
         return True
+
+    def _candidates(self, rule):
+        # Containment in all three slots is necessary. The ordinary checker
+        # still decides every surviving pair, including direction and limits.
+        bit = 1 << len(self._rules_seen)
+        candidates = self._sources.query_and_add(rule.src, bit)
+        candidates &= self._destinations.query_and_add(rule.dst, bit)
+        candidates &= self._services.query_and_add(rule.srv, bit)
+        if candidates == bit - 1:
+            yield from self._rules_seen
+            return
+        while candidates:
+            # Visit the earliest match first, preserving warning order.
+            lowest = candidates & -candidates
+            yield self._rules_seen[lowest.bit_length() - 1]
+            candidates ^= lowest
 
     @staticmethod
     def _overlap(rule: CompRule) -> str:

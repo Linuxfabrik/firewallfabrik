@@ -424,17 +424,9 @@ element becomes empty after removal (means the rule only matched on MAC).
 
 #### `DetectShadowing` (line 449 / 891) — Validation
 
-Uses `slurp()` to load the entire ruleset. For each rule (skipping fallback
-and hidden rules):
+The shadowing pass checks expanded rules in policy order. Each eligible rule searches the intersection of three indexes, one each for source, destination and service. On first use a slot admits all earlier rules and records the position. On reuse the index caches which distinct elements cover the current one and tracks the earlier rule positions for each element in a bit mask. Empty elements retain the compiler's usual "any" semantics. Within a pass the index reuses only the result of comparing the same objects in the same order. It makes no assumptions about reflexivity, symmetry or transitivity. At 1,024 distinct elements a slot stops filtering candidates to bound the number of cached pairs.
 
-1. Calls `find_more_general_rule()` to check all previously seen rules.
-2. If a more general rule is found (and they have different absolute rule
-   numbers and aren't identical), aborts with an error showing which rule
-   shadows which.
-3. Adds the current rule to `rules_seen_so_far`.
-
-Also has a variant `DetectShadowingForNonTerminatingRules` that detects
-when a non-terminating rule (Continue) shadows a terminating rule above it.
+The original rule checks run in order on the remaining candidates. They still exclude variants of the same rule, equivalent matches and incompatible directions, interfaces or limits. The compiler warns once per pair of labels. An overlap can cover only one combination of addresses and services.
 
 ### Generic service processors
 

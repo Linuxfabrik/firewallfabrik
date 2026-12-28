@@ -7,7 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-tbd
+### Changed
+
+Compiler (iptables, nftables):
+
+* shadow checks run faster on large policies that reuse addresses and services ([#247](https://github.com/Linuxfabrik/firewallfabrik/issues/247), [PR #250](https://github.com/Linuxfabrik/firewallfabrik/pull/250), thanks to [pwopwo](https://github.com/pwopwo))
 
 
 ## [v3.7.6] - 2026-12-28
