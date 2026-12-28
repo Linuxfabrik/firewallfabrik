@@ -615,6 +615,12 @@ status_action() {
 # where it or the lock file is missing, the script runs without the lock
 # rather than not at all.  "reload" runs "$0 start", which finds the lock
 # already held (FWF_LOCKED) instead of waiting for itself.
+#
+# The wait is a loop around "flock -n" and not "flock -w 60": the flock of
+# busybox, which OpenWrt puts first in the PATH, has no -w and answers it
+# with the same status 1 a held lock gets, so the script gave up on a lock
+# nobody held.  Verified with busybox 1.38.0 and util-linux 2.41.6 on
+# Fedora 44.
 FWF_LOCK_FILE=${FWF_LOCK_FILE:-/run/fwf.lock}
 
 fwf_lock() {
@@ -622,10 +628,15 @@ fwf_lock() {
     command -v flock >/dev/null 2>&1 || return 0
     (: >>"$FWF_LOCK_FILE") 2>/dev/null || return 0
     exec 9>>"$FWF_LOCK_FILE"
-    if ! flock -w 60 9; then
-        log "Error: another run of this script still holds $FWF_LOCK_FILE after a minute. Nothing was changed."
-        exit 1
-    fi
+    fwf_lock_waited=0
+    until flock -n 9; do
+        if [ "$fwf_lock_waited" -ge 60 ]; then
+            log "Error: another run of this script still holds $FWF_LOCK_FILE after a minute. Nothing was changed."
+            exit 1
+        fi
+        sleep 1
+        fwf_lock_waited=$((fwf_lock_waited + 1))
+    done
     FWF_LOCKED=1
     export FWF_LOCKED
 }

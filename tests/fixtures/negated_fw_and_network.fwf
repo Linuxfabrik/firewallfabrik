@@ -1,0 +1,115 @@
+name: 'Test: a negated list of a firewall address and a network'
+libraries:
+  - name: 'Test Objects'
+    children:
+      - type: 'Firewall'
+        name: 'fw-test'
+        data:
+          platform: 'nftables'
+          host_OS: 'linux24'
+          version: ''
+        options:
+          accept_established: true
+          configure_interfaces: false
+          load_modules: false
+          manage_virtual_addr: false
+          use_iptables_restore: true
+          verify_interfaces: false
+        interfaces:
+          - name: 'eth0'
+            addresses:
+              - type: 'IPv4'
+                name: 'eth0-addr'
+                inet_addr_mask:
+                  address: '192.0.2.1'
+                  netmask: '255.255.255.0'
+              - type: 'IPv6'
+                name: 'eth0-addr-v6'
+                inet_addr_mask:
+                  address: '2001:db8:1::1'
+                  netmask: '64'
+          - name: 'eth1'
+            addresses:
+              - type: 'IPv4'
+                name: 'eth1-addr'
+                inet_addr_mask:
+                  address: '198.51.100.1'
+                  netmask: '255.255.255.0'
+              - type: 'IPv6'
+                name: 'eth1-addr-v6'
+                inet_addr_mask:
+                  address: '2001:db8:2::1'
+                  netmask: '64'
+        rule_sets:
+          - type: 'Policy'
+            name: 'Policy'
+            ipv4: true
+            ipv6: true
+            top: true
+            rules:
+              - type: 'PolicyRule'
+                comment: 'Not to one address of the firewall and not into a network
+                  that holds another one'
+                action: 'Accept'
+                direction: 'Both'
+                negations:
+                  dst: true
+                dst:
+                  - 'Library:Test Objects/Firewall:fw-test/Interface:eth0/IPv4:eth0-addr'
+                  - 'Library:Test Objects/Firewall:fw-test/Interface:eth0/IPv6:eth0-addr-v6'
+                  - 'Library:Test Objects/Network:net-b'
+                  - 'Library:Test Objects/NetworkIPv6:net-b-v6'
+                srv:
+                  - 'Library:Test Objects/TCPService:https'
+              - type: 'PolicyRule'
+                position: 1
+                comment: 'The same list as source'
+                action: 'Accept'
+                direction: 'Both'
+                negations:
+                  src: true
+                src:
+                  - 'Library:Test Objects/Firewall:fw-test/Interface:eth0/IPv4:eth0-addr'
+                  - 'Library:Test Objects/Firewall:fw-test/Interface:eth0/IPv6:eth0-addr-v6'
+                  - 'Library:Test Objects/Network:net-b'
+                  - 'Library:Test Objects/NetworkIPv6:net-b-v6'
+                srv:
+                  - 'Library:Test Objects/TCPService:ssh'
+              - type: 'PolicyRule'
+                position: 2
+                comment: 'Addresses of the firewall only'
+                action: 'Accept'
+                direction: 'Both'
+                negations:
+                  dst: true
+                dst:
+                  - 'Library:Test Objects/Firewall:fw-test/Interface:eth0/IPv4:eth0-addr'
+                  - 'Library:Test Objects/Firewall:fw-test/Interface:eth0/IPv6:eth0-addr-v6'
+                srv:
+                  - 'Library:Test Objects/TCPService:https-alt'
+              - type: 'PolicyRule'
+                position: 3
+                action: 'Deny'
+                direction: 'Both'
+      - type: 'TCPService'
+        name: 'https'
+        dst_range_start: 443
+        dst_range_end: 443
+      - type: 'TCPService'
+        name: 'https-alt'
+        dst_range_start: 8443
+        dst_range_end: 8443
+      - type: 'Network'
+        name: 'net-b'
+        inet_addr_mask:
+          address: '198.51.100.0'
+          netmask: '255.255.255.0'
+      - type: 'NetworkIPv6'
+        name: 'net-b-v6'
+        inet_addr_mask:
+          address: '2001:db8:2::'
+          netmask: '64'
+      - type: 'TCPService'
+        name: 'ssh'
+        dst_range_start: 22
+        dst_range_end: 22

@@ -55,14 +55,25 @@ def _script(tmp_path, platform):
     )
 
 
-def _run(tmp_path, script, command, *, hold=False):
+def _run(tmp_path, script, command, *, hold=False, busybox=False):
     """Run *command* in a namespace, optionally while another process holds the lock.
 
-    Returns the exit status and the seconds the command took.
+    With *busybox*, the flock the script finds is the one of busybox: the
+    script puts /bin and /usr/bin in front of the PATH, so the applet is
+    bound over the binary in a mount namespace of its own.
+
+    Returns the exit status, the seconds the command took and its output.
     """
     lock = tmp_path / 'fwf.lock'
     holder = f'flock {lock} sleep {HOLD} & sleep 0.5' if hold else ':'
+    replace_flock = ':'
+    if busybox:
+        applet = tmp_path / 'flock'
+        applet.write_text('#!/bin/sh\nexec busybox flock "$@"\n')
+        applet.chmod(0o755)
+        replace_flock = f'mount --bind {applet} {shutil.which("flock")} || exit 99'
     harness = f"""
+        {replace_flock}
         export FWF_LOCK_FILE={lock}
         {holder}
         begin=$(date +%s%N)
@@ -72,7 +83,7 @@ def _run(tmp_path, script, command, *, hold=False):
         wait
     """
     subprocess.run(  # nosec B603 B607
-        ['unshare', '-rn', 'sh', '-c', harness],
+        ['unshare', '-rnm' if busybox else '-rn', 'sh', '-c', harness],
         capture_output=True,
         text=True,
         check=True,
@@ -108,3 +119,16 @@ def test_reload_does_not_wait_for_its_own_lock(tmp_path, platform):
     assert status == 0, said
     assert time.monotonic() - start < 30, 'reload waited for the lock it holds'
     assert 'still holds' not in said, said
+
+
+@pytest.mark.skipif(shutil.which('busybox') is None, reason='needs busybox')
+@pytest.mark.parametrize('platform', PLATFORMS)
+def test_the_flock_of_busybox_takes_the_lock_too(tmp_path, platform):
+    """busybox flock has no -w, and OpenWrt has it first in the PATH (#232)."""
+    script = _script(tmp_path, platform)
+    status, _, said = _run(tmp_path, script, 'stop', busybox=True)
+    assert status == 0, said
+    assert 'still holds' not in said, said
+    status, took, said = _run(tmp_path, script, 'stop', hold=True, busybox=True)
+    assert status == 0, said
+    assert took >= WAITED, f'stop did not wait for the lock ({took:.1f}s)'

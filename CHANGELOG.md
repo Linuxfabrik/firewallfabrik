@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+tbd
+
+
+## [v3.7.6] - 2026-12-28
+
 ### Changed
 
 Compiler (iptables, nftables):
@@ -16,6 +21,13 @@ Compiler (iptables, nftables):
 Documentation:
 
 * the cookbook recipe for country lists covers nftables, allowing or blocking countries, a current data source and a script that keeps the list up to date
+
+### Fixed
+
+Compiler (iptables, nftables):
+
+* a rule that excludes one address of the firewall together with a network or address range no longer accepts connections to, or from, the firewall's other addresses inside that network or range
+* the script activates where `flock` is the one of busybox, as on OpenWrt, instead of stopping at the lock ([#232](https://github.com/Linuxfabrik/firewallfabrik/issues/232))
 
 
 ## [v3.7.5] - 2026-12-16
@@ -844,7 +856,8 @@ Editor:
 Initial public beta pre-release: compile and install for iptables and nftables, with the Firewall Builder GUI.
 
 
-[Unreleased]: https://github.com/Linuxfabrik/firewallfabrik/compare/v3.7.5...HEAD
+[Unreleased]: https://github.com/Linuxfabrik/firewallfabrik/compare/v3.7.6...HEAD
+[v3.7.6]: https://github.com/Linuxfabrik/firewallfabrik/compare/v3.7.5...v3.7.6
 [v3.7.5]: https://github.com/Linuxfabrik/firewallfabrik/compare/v3.7.4...v3.7.5
 [v3.7.4]: https://github.com/Linuxfabrik/firewallfabrik/compare/v3.7.3...v3.7.4
 [v3.7.3]: https://github.com/Linuxfabrik/firewallfabrik/compare/v3.7.2...v3.7.3
