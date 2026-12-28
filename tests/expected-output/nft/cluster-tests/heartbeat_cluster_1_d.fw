@@ -312,6 +312,32 @@ table ip fwf_filter {
         # the firewall are denied and logged
         limit rate 10/second counter log prefix "RULE 12 -- DENY " level info
         counter drop
+        #
+        # Rule 13 (eth0)
+        #
+        iifname != "eth0" ct state new counter accept
+        #
+        # Rule 14 (eth0,eth1)
+        #
+        iifname != { "eth0", "eth1" } ct state new counter accept
+        #
+        # Rule 21 (eth0)
+        #
+        iifname != "eth0" ct state new counter accept
+        #
+        # Rule 22 (eth0,eth1)
+        #
+        iifname != { "eth0", "eth1" } ct state new counter accept
+        #
+        # Rule 23 (eth0)
+        #
+        # fw is part of any is OFF
+        iifname != "eth0" ct state new counter accept
+        #
+        # Rule 24 (eth0,eth1)
+        #
+        # fw is part of any is OFF
+        iifname != { "eth0", "eth1" } ct state new counter accept
     }
 
     chain forward {
@@ -323,6 +349,48 @@ table ip fwf_filter {
         # Rule 11 (global)
         #
         ip saddr { 192.168.1.1, 192.168.1.2 } ip daddr 192.168.1.0/24 tcp dport 22 ct state new counter accept
+        #
+        # Rule 13 (eth0)
+        #
+        iifname != "eth0" ct state new counter accept
+        oifname != "eth0" ct state new counter accept
+        #
+        # Rule 14 (eth0,eth1)
+        #
+        iifname != { "eth0", "eth1" } ct state new counter accept
+        oifname != { "eth0", "eth1" } ct state new counter accept
+        #
+        # Rule 15 (eth0)
+        #
+        # fw is part of any is OFF
+        iifname != "eth0" ct state new counter accept
+        oifname != "eth0" ct state new counter accept
+        #
+        # Rule 16 (eth0,eth1)
+        #
+        # fw is part of any is OFF
+        iifname != { "eth0", "eth1" } ct state new counter accept
+        oifname != { "eth0", "eth1" } ct state new counter accept
+        #
+        # Rule 17 (eth0)
+        #
+        # fw is part of any is OFF
+        iifname != "eth0" ct state new counter accept
+        #
+        # Rule 18 (eth0,eth1)
+        #
+        # fw is part of any is OFF
+        iifname != { "eth0", "eth1" } ct state new counter accept
+        #
+        # Rule 19 (eth0)
+        #
+        # fw is part of any is OFF
+        oifname != "eth0" ct state new counter accept
+        #
+        # Rule 20 (eth0,eth1)
+        #
+        # fw is part of any is OFF
+        oifname != { "eth0", "eth1" } ct state new counter accept
     }
 
     chain output {
@@ -363,6 +431,22 @@ table ip fwf_filter {
         # the firewall are denied and logged
         ip daddr 192.168.1.254 limit rate 10/second counter log prefix "RULE 12 -- DENY " level info
         ip daddr 192.168.1.254 counter drop
+        #
+        # Rule 13 (eth0)
+        #
+        oifname != "eth0" ct state new counter accept
+        #
+        # Rule 14 (eth0,eth1)
+        #
+        oifname != { "eth0", "eth1" } ct state new counter accept
+        #
+        # Rule 21 (eth0)
+        #
+        oifname != "eth0" ip daddr 192.168.1.254 ct state new counter accept
+        #
+        # Rule 22 (eth0,eth1)
+        #
+        oifname != { "eth0", "eth1" } ip daddr 192.168.1.254 ct state new counter accept
     }
 }
 

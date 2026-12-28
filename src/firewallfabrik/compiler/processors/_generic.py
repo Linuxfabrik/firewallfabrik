@@ -1089,6 +1089,17 @@ class DetectShadowing(BasicRuleProcessor):
             pass  # r1 is "any" interface → can shadow anything
         elif r2_itf is None:
             return False  # r1 specific, r2 "any" → can't shadow
+        elif r2.itf_excluded_ids is not None and (
+            r1.itf_excluded_ids is None
+            or not r1.itf_excluded_ids <= r2.itf_excluded_ids
+        ):
+            # r2 excludes interfaces and matches on every other device,
+            # the loopback and the ones the object tree does not know
+            # included.  The interface it carries here is one of several
+            # it matches on, so a rule about that interface covers a part
+            # of it and no more.  Only a rule that excludes no interface
+            # r2 does not exclude as well covers all of it.
+            return False
         else:
             r1_id = getattr(r1_itf, 'id', None)
             r2_id = getattr(r2_itf, 'id', None)

@@ -57,6 +57,8 @@ As in the Source and Destination rule elements, you can exclude, or "negate" a s
 
 The Interface rule element matches packets based on which firewall interface the packet traverses. (Note that this rule element refers to firewall interfaces, not host interfaces.) By default, all rules created in FirewallFabrik affect all firewall interfaces. (This is true in all target platforms.) For cases where you want a rule to match on only a particular interface or set of interfaces, you can drag a firewall interface object or set of firewall interface objects into the field.
 
+A negated Interface element excludes the interfaces in it: the rule matches traffic on every other network device of the machine. That includes the loopback and devices the firewall object does not list, such as a VPN or container interface created while the firewall runs. The name has to be the one the kernel uses; `ip address` shows a VLAN as `vlan10@eth0`, and its name is `vlan10`.
+
 ### Direction
 
 The Direction rule element matches the direction a packet is travelling as it traverses the interface. There are three traffic direction settings for policy rules:

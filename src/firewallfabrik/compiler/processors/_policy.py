@@ -316,7 +316,7 @@ class SrvNegation(PolicyRuleProcessor):
         return True
 
 
-def expand_interface_negation(compiler, rule, slot: str) -> bool:
+def expand_interface_negation(compiler, rule, slot: str, quiet: bool = False) -> bool:
     """Turn "not these interfaces" into "all the other ones".
 
     "All the other ones" is not the whole interface list.  fwbuilder
@@ -362,31 +362,43 @@ def expand_interface_negation(compiler, rule, slot: str) -> bool:
     rule.set_neg(slot, False)
     setattr(rule, slot, remaining)
 
-    if not remaining:
+    if not remaining and not quiet:
         compiler.warning(
             rule,
             'The rule excludes every interface the firewall has, so there is '
             'none left for it to match on; the rule is left out',
         )
-        return False
-    return True
+    return bool(remaining)
 
 
 class SingleObjectNegationItf(PolicyRuleProcessor):
-    """Carry a single negated interface through as an inline negation.
+    """Carry a negated interface element through as an inline negation.
 
     Ports ``Compiler::singleObjectNegation`` for the Itf element, which
     takes the interface elements without asking anything else of them
-    (Compiler.cpp).  Both back ends can say "not this one" in a rule:
-    ``! -i eth0`` and ``iifname != "eth0"``.  Several of them cannot be
-    said that way and go to `ItfNegation` instead.
+    (Compiler.cpp).  iptables can say "not this one" in a rule,
+    ``! -i eth0``, and nothing more: several interfaces stay negated here
+    and become a chain in its ``ItfNegation``.  nftables says any number
+    of them, ``iifname != { "eth0", "eth1" }``, so its pipeline passes
+    ``any_number``.
+
+    Either way the rule matches every device but the named ones,
+    including the loopback and an interface created while the firewall
+    runs (#243).  Firewall Builder replaces several negated interfaces by
+    the other interfaces of the firewall object instead
+    (``Compiler::fullInterfaceNegationInRE``), which is what
+    `ItfNegation` still does for the shadowing pass.
     """
+
+    def __init__(self, name: str = '', any_number: bool = False) -> None:
+        super().__init__(name)
+        self._any_number = any_number
 
     def process_next(self) -> bool:
         rule = self.get_next()
         if rule is None:
             return False
-        if rule.get_neg('itf') and len(rule.itf) == 1:
+        if rule.get_neg('itf') and (self._any_number or len(rule.itf) == 1):
             rule.itf_single_object_negation = True
             rule.set_neg('itf', False)
         self.tmp_queue.append(rule)
@@ -394,10 +406,14 @@ class SingleObjectNegationItf(PolicyRuleProcessor):
 
 
 class ItfNegation(PolicyRuleProcessor):
-    """Process negation in interface rule element.
+    """Replace a negated interface element by the firewall's other interfaces.
 
-    Replaces a negated interface set with all other interfaces
-    on the firewall (excluding loopback).
+    For the shadowing pass only, which compares rules interface by
+    interface and has no notion of "all but these".  The list is what
+    Firewall Builder builds and is less than the rule matches, so the
+    rule carries what it excludes: `DetectShadowing` takes it as a rule
+    that shadows another one, and as shadowed only by a rule that matches
+    on every device it matches on.
     """
 
     def __init__(self, name: str = 'ItfNegation') -> None:
@@ -408,7 +424,11 @@ class ItfNegation(PolicyRuleProcessor):
         if rule is None:
             return False
 
-        if expand_interface_negation(self.compiler, rule, 'itf'):
+        excluded = None
+        if rule.get_neg('itf'):
+            excluded = frozenset(obj.id for obj in rule.itf)
+        if expand_interface_negation(self.compiler, rule, 'itf', quiet=True):
+            rule.itf_excluded_ids = excluded
             self.tmp_queue.append(rule)
         return True
 

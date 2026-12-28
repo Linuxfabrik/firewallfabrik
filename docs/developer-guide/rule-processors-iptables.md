@@ -116,6 +116,7 @@ Exceptions (always passed through):
 - Unnumbered interfaces.
 - Bridge port interfaces.
 - Failover interfaces — checks the corresponding member interface instead.
+- A rule that excludes its interfaces, and the RETURN rules `ItfNegation` builds: the rule is about every other device.
 
 ## Tag, Classify, Route (mangle table)
 
@@ -225,6 +226,12 @@ Same pattern for the Srv element.
 ### `TimeNegation` (h:396 / cpp:1537) — Split
 
 Same pattern for the time Interval element.
+
+### `ItfNegation` — Split
+
+Same pattern for an Itf element that excludes several interfaces; one excluded interface is `! -i` / `! -o` in the rule (`SingleObjectNegationItf`). The RETURN rule carries the excluded interfaces and `itf_excluded`, and `InterfacePolicyRulesWithOptimization` splits it into one rule per interface. The jump rule keeps the direction as a rule with a direction and no interface does (`-i +` / `-o +`). It runs after `DstNegation`, because the RETURN rules need the direction `splitIfIfaceAndDirectionBoth` splits by.
+
+No C++ counterpart: Firewall Builder replaces the element by the firewall's other interfaces (`fullInterfaceNegationInRE`), see [Intentional deviations](implementation-status.md#intentional-deviations).
 
 ## Splitting on Src/Dst = any
 
@@ -344,6 +351,8 @@ If Dst matches the firewall or a cluster member:
 For loopback interface with Src = "any" and Dst = "any" and no chain set:
 - Direction `Inbound` → chain = `INPUT`.
 - Direction `Outbound` → chain = `OUTPUT`.
+
+A rule that excludes the loopback is left alone: it is about every other device.
 
 ### `decideOnChainForClassify` (h:769 / cpp:3351) — Transform
 

@@ -10,20 +10,20 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""What "not these interfaces" is a negation of.
+"""What the list of a firewall's "other interfaces" holds.
 
-Firewall Builder reads it as the firewall's *other* protected interfaces:
-`Compiler::fullInterfaceNegationInRE` collects the interfaces of the object
-tree and leaves out the loopback, the unprotected ones (its bug #2710034),
-the bridge ports of a non-bridging firewall and the cluster interfaces.
-The reference output for firewall1 rule 7 shows it - a rule written as "not
-eth1, not eth3" comes out as `-i eth0` and `-i eth2`, with no rule for `lo`.
+Firewall Builder reads "not these interfaces" as the firewall's *other*
+protected interfaces: `Compiler::fullInterfaceNegationInRE` collects the
+interfaces of the object tree and leaves out the loopback, the unprotected
+ones (its bug #2710034), the bridge ports of a non-bridging firewall and the
+cluster interfaces.
 
-`iifname != { "eth1", "eth3" }` is a different rule: it also matches the
-loopback, an interface the object tree does not know about and one the
-admin marked unprotected.  On a Deny rule that stops traffic nobody asked
-to stop, on an Accept rule it opens what nobody asked to open.  Both
-pipelines have to expand it the same way, which is what this pins.
+The policy rules no longer take that reading - they exclude the named
+interfaces and match on every other device, see
+`test_negated_interfaces.py` (#243). The list is still what the NAT
+pipelines write for several negated interfaces, and what the shadowing
+pass compares, so its content is pinned here, together with which
+pipeline uses which reading.
 """
 
 import uuid
@@ -165,26 +165,43 @@ def _pipeline_of(compiler_class):
     ]
 
 
-@pytest.mark.parametrize('platform', ['iptables', 'nftables'])
-def test_both_policy_pipelines_expand_a_negated_interface(platform):
-    """Neither back end may leave this to its own `!=` operator."""
+def _wired(platform: str, kind: str) -> list[str]:
     module = __import__(
-        f'firewallfabrik.platforms.{platform}._policy_compiler',
+        f'firewallfabrik.platforms.{platform}._{kind.lower()}_compiler',
         fromlist=['x'],
     )
-    compiler_class = getattr(
-        module, 'PolicyCompiler_ipt' if platform == 'iptables' else 'PolicyCompiler_nft'
-    )
-    wired = _pipeline_of(compiler_class)
+    suffix = 'ipt' if platform == 'iptables' else 'nft'
+    prefix = 'NAT' if kind == 'nat' else 'Policy'
+    return _pipeline_of(getattr(module, f'{prefix}Compiler_{suffix}'))
+
+
+def test_the_nftables_policy_pipeline_negates_in_the_rule():
+    """`iifname != { ... }` takes any number of interfaces."""
+    wired = _wired('nftables', 'policy')
 
     assert SingleObjectNegationItf.__name__ in wired
-    assert ItfNegation.__name__ in wired
-    # The single-object step has to come first, or every negated interface
-    # would be expanded and `! -i eth0` / `iifname != "eth0"` would never
-    # be emitted - which is what fwbuilder does emit.
+    assert ItfNegation.__name__ not in wired
+
+
+def test_the_iptables_policy_pipeline_builds_its_chain_after_the_direction_split():
+    """The RETURN rules say `-i` or `-o`, so the direction has to be known."""
+    wired = _wired('iptables', 'policy')
+
     assert wired.index(SingleObjectNegationItf.__name__) < wired.index(
-        ItfNegation.__name__
+        'SplitIfIfaceAndDirectionBoth'
     )
+    assert wired.index('SplitIfIfaceAndDirectionBoth') < wired.index('ItfNegation')
+
+
+@pytest.mark.parametrize('platform', ['iptables', 'nftables'])
+def test_both_nat_pipelines_list_the_other_interfaces(platform):
+    wired = _wired(platform, 'nat')
+
+    for single, several in (
+        ('SingleObjectNegationItfInb', 'ItfInbNegation'),
+        ('SingleObjectNegationItfOutb', 'ItfOutbNegation'),
+    ):
+        assert wired.index(single) < wired.index(several)
 
 
 def test_a_single_negated_interface_stays_an_inline_negation():

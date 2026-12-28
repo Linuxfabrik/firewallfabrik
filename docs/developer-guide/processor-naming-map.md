@@ -15,7 +15,7 @@ C++ rule processor to FirewallFabrik class, in pipeline order. Classes under `co
 | `DropIPv4Rules` | `compiler/processors/_generic.py:DropIPv4Rules` / `DropIPv6Rules` |
 | `splitIfRuleElementMatchesFW` | `platforms/iptables/_policy_compiler.py:SplitIfSrcMatchesFw` / `SplitIfDstMatchesFw` |
 | `singleObjectNegation` | `platforms/iptables/_policy_compiler.py:SingleSrcNegation` / `SingleDstNegation` |
-| `fullInterfaceNegationInRE` | `platforms/iptables/_policy_compiler.py:ItfNegation` + `compiler/processors/_policy.py:ItfNegation` |
+| `fullInterfaceNegationInRE` | `compiler/processors/_policy.py:expand_interface_negation`, used by `ItfNegation` there (shadowing pass) and by `ItfInbNegation` / `ItfOutbNegation` of both NAT compilers |
 | `replaceClusterInterfaceInItfRE` | `compiler/processors/_generic.py:ReplaceClusterInterfaceInItfRE` |
 | `eliminateDuplicatesInRE` | `compiler/processors/_generic.py:EliminateDuplicatesInSRC`/`DST`/`SRV` |
 | `recursiveGroupsInRE` | `compiler/processors/_generic.py:RecursiveGroupsInRE` |

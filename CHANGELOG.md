@@ -7,7 +7,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-tbd
+### Changed
+
+Compiler (iptables, nftables):
+
+* a policy rule that excludes several interfaces matches on every other network device, including the loopback and interfaces created at run time, instead of only on the other interfaces of the firewall object; check Deny rules of this kind ([#243](https://github.com/Linuxfabrik/firewallfabrik/issues/243))
+
+### Fixed
+
+Compiler (iptables, nftables):
+
+* a rule that excludes an interface is no longer left out for IPv6 when that interface has no IPv6 address, and "not the loopback" with any source and destination covers forwarded traffic too
+* the shadowing check no longer reports a rule that excludes interfaces as shadowed by a rule on one of the other interfaces
 
 
 ## [v3.7.7] - 2026-12-28

@@ -58,7 +58,6 @@ from firewallfabrik.compiler.processors._policy import (
     DropRuleWithImpossibleInterface,
     ExpandMultipleAddressesIfNotFWInDst,
     ExpandMultipleAddressesIfNotFWInSrc,
-    ItfNegation,
     SingleObjectNegationItf,
     SpecialCaseAddressRangeInDst,
     SpecialCaseAddressRangeInSrc,
@@ -346,8 +345,10 @@ class PolicyCompiler_ipt(PolicyCompiler):
         self.add(EmptyGroupsInRE('check for empty groups in ITF', 'itf'))
         self.add(ExpandGroupsInItf('expand groups in Itf'))
         self.add(ReplaceClusterInterfaceInItfRE('replace cluster interfaces', 'itf'))
+        # One negated interface is said in the rule, `! -i eth0`.  Several
+        # stay negated until `ItfNegation` below, which needs the direction
+        # the rule is split by first.
         self.add(SingleObjectNegationItf('single object negation in Itf'))
-        self.add(ItfNegation('process negation in Itf'))
 
         self.add(DecideOnChainForClassify('set chain for action is Classify'))
 
@@ -407,6 +408,7 @@ class PolicyCompiler_ipt(PolicyCompiler):
         self.add(SplitIfDstNegAndFw('split if dst negated and fw'))
         self.add(SrcNegation('process negation in Src'))
         self.add(DstNegation('process negation in Dst'))
+        self.add(ItfNegation('process negation in Itf'))
 
         self.add(TimeNegation('process negation in Time'))
 
@@ -2107,6 +2109,115 @@ class TimeNegation(PolicyRuleProcessor):
         return True
 
 
+class ItfNegation(PolicyRuleProcessor):
+    """Expand several negated interfaces into a temporary chain.
+
+    iptables takes one interface per rule, so ``! -i`` says "not this
+    one" and nothing says "none of these".  The rule becomes the three
+    rules the address negations use:
+
+    1. a jump rule carrying the other conditions into a new chain,
+    2. a RETURN rule there naming the excluded interfaces, which the
+       pipeline splits into one rule each further down,
+    3. the action rule, which every packet that did not return reaches.
+
+    What reaches the action came in (or leaves) on any device but the
+    named ones, the loopback and an interface created at run time
+    included.  Firewall Builder writes one rule per *other* interface of
+    the firewall object instead (``Compiler::fullInterfaceNegationInRE``),
+    which leaves those out (#243).
+
+    Runs after the rule is split by direction: the RETURN rules need to
+    know whether they name the incoming or the outgoing device.
+    """
+
+    def process_next(self) -> bool:
+        rule = self.get_next()
+        if rule is None:
+            return False
+
+        if not rule.get_neg('itf'):
+            self.tmp_queue.append(rule)
+            return True
+
+        rule.set_neg('itf', False)
+        if rule.is_itf_any():
+            # A copy an earlier negation moved into its chain: the
+            # element was emptied there and the flag stayed behind.
+            self.tmp_queue.append(rule)
+            return True
+
+        ipt_comp = cast('PolicyCompiler_ipt', self.compiler)
+        # Every copy below inherits it: `removeFW` must not collapse a rule
+        # the negation expansion built.
+        rule.set_option('upstream_rule_neg', True)
+
+        this_chain = rule.ipt_chain
+        new_chain = ipt_comp.get_new_tmp_chain_name(rule)
+
+        # Jump rule: everything except the interfaces.  It keeps the
+        # direction, said the way a rule with a direction and no interface
+        # says it.
+        r_jump = rule.clone()
+        r_jump.subrule_suffix = '1'
+        r_jump.itf = [ANY_INTERFACE]
+        r_jump.iface_label = ''
+        r_jump.ipt_target = new_chain
+        r_jump.action = PolicyAction.Continue
+        r_jump.set_option('classification', False)
+        r_jump.set_option('routing', False)
+        r_jump.set_option('tagging', False)
+        r_jump.set_option('log', False)
+        r_jump.set_option('limit_value', -1)
+        r_jump.set_option('connlimit_value', -1)
+        r_jump.set_option('hashlimit_value', -1)
+        self.tmp_queue.append(r_jump)
+
+        # Return rule: keep only the interfaces, which is what is excluded
+        r_return = rule.clone()
+        r_return.subrule_suffix = '2'
+        r_return.src = []
+        r_return.dst = []
+        r_return.srv = []
+        r_return.when = []
+        r_return.itf_excluded = True
+        r_return.ipt_chain = new_chain
+        r_return.action = PolicyAction.Return
+        # A rule already carrying a target is the jump rule of an outer
+        # negation, and a copy of it would jump on instead of returning.
+        # `DecideOnTarget` fills RETURN in afterwards.
+        r_return.ipt_target = ''
+        r_return.set_option('classification', False)
+        r_return.set_option('routing', False)
+        r_return.set_option('tagging', False)
+        r_return.set_option('log', False)
+        r_return.set_option('stateless', True)
+        r_return.set_option('limit_value', -1)
+        r_return.set_option('connlimit_value', -1)
+        r_return.set_option('hashlimit_value', -1)
+        r_return.force_state_check = False
+        ipt_comp.insert_upstream_chain(this_chain, new_chain)
+        self.tmp_queue.append(r_return)
+
+        # Action rule: everything was matched already
+        r_action = rule.clone()
+        r_action.subrule_suffix = '3'
+        r_action.src = []
+        r_action.dst = []
+        reset_srv_preserving_tcp(r_action)
+        r_action.itf = []
+        r_action.iface_label = 'nil'
+        r_action.when = []
+        r_action.ipt_chain = new_chain
+        r_action.set_option('stateless', True)
+        r_action.force_state_check = False
+        r_action.final = True
+        ipt_comp.insert_upstream_chain(this_chain, new_chain)
+        self.tmp_queue.append(r_action)
+
+        return True
+
+
 class DstNegation(PolicyRuleProcessor):
     """Handle multi-object dst negation via temp chain with RETURN rules."""
 
@@ -3183,6 +3294,9 @@ class DecideOnChainIfLoopback(PolicyRuleProcessor):
             and rule.is_dst_any()
             and not rule.ipt_chain
             and not rule.is_itf_any()
+            # "Not the loopback" is a rule about every other device, and
+            # those carry forwarded traffic too.
+            and not rule.itf_single_object_negation
         ):
             iface = rule.itf[0] if rule.itf else None
             if isinstance(iface, Interface) and iface.is_loopback():
@@ -3856,8 +3970,16 @@ class CheckInterfaceAgainstAddressFamily(PolicyRuleProcessor):
 
         ipt_comp = cast('PolicyCompiler_ipt', self.compiler)
 
+        # A rule that excludes interfaces is about every other device, and
+        # what addresses the excluded ones have says nothing about those.
+        # Firewall Builder asks the first interface regardless and drops
+        # "not eth1" for IPv6 when eth1 has no IPv6 address.
         rule_iface = rule.itf[0] if rule.itf else None
-        if not isinstance(rule_iface, Interface):
+        if (
+            not isinstance(rule_iface, Interface)
+            or rule.itf_single_object_negation
+            or rule.itf_excluded
+        ):
             self.tmp_queue.append(rule)
             return True
 

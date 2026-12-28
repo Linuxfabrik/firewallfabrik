@@ -238,7 +238,7 @@ one object. Instead of the expensive chain-based negation expansion, sets
 the `single_object_negation` boolean attribute on the rule and clears the
 negation flag. This lets `PrintRule` emit a simple `!` prefix.
 
-For interface elements (`Itf`, `ItfInb`, `ItfOutb`): always applies.
+For interface elements (`Itf`, `ItfInb`, `ItfOutb`): always applies. The nftables policy pipeline passes `any_number` and takes every negated Itf element this way, because `iifname != { ... }` holds any number of interfaces.
 
 For address elements: only applies when the single address has exactly one
 inet address AND doesn't `complexMatch()` the firewall (which would need
@@ -257,6 +257,8 @@ interfaces. Given "not eth0, eth1":
 5. Clears the negation flag.
 
 Result: `!{eth0, eth1}` becomes `{eth2, eth3}`.
+
+The NAT pipelines and the shadowing pass use it (`expand_interface_negation`). The policy pipelines do not: there a negated Itf element matches on every device but the named ones, see [Intentional deviations](implementation-status.md#intentional-deviations).
 
 #### `replaceClusterInterfaceInItfRE` (line 402 / 1102) — Transform
 
@@ -498,8 +500,8 @@ rule elements. These are defined in the Compiler and PolicyCompiler headers:
 | `ExpandMultipleAddressesInDst` | `expandMultipleAddressesInRE` | Dst | ❌ (single `ExpandMultipleAddresses` does both) |
 | `splitIfSrcMatchesFw` | `splitIfRuleElementMatchesFW` | Src | ✅ `platforms/iptables/_policy_compiler.py` |
 | `splitIfDstMatchesFw` | `splitIfRuleElementMatchesFW` | Dst | ✅ `platforms/iptables/_policy_compiler.py` |
-| `singleObjectNegationItf` | `singleObjectNegation` | Itf | ❌ (`ItfNegation` handles single-object inline) |
-| `ItfNegation` | `fullInterfaceNegationInRE` | Itf | ⚠️ `platforms/iptables/_policy_compiler.py` (see above) |
+| `singleObjectNegationItf` | `singleObjectNegation` | Itf | ✅ `compiler/processors/_policy.py:SingleObjectNegationItf` |
+| `ItfNegation` | `fullInterfaceNegationInRE` | Itf | ✅ `compiler/processors/_policy.py:ItfNegation`, shadowing pass only; `platforms/iptables/_policy_compiler.py:ItfNegation` builds a chain instead |
 | `replaceClusterInterfaceInItf` | `replaceClusterInterfaceInItfRE` | Itf | ✅ `compiler/processors/_generic.py` |
 
 ### Common implementation patterns

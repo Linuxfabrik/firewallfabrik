@@ -58,7 +58,6 @@ from firewallfabrik.compiler.processors._policy import (
     DropRuleWithImpossibleInterface,
     ExpandMultipleAddressesIfNotFWInDst,
     ExpandMultipleAddressesIfNotFWInSrc,
-    ItfNegation,
     SingleObjectNegationItf,
     SpecialCaseAddressRangeInDst,
     SpecialCaseAddressRangeInSrc,
@@ -394,15 +393,10 @@ class PolicyCompiler_nft(PolicyCompiler):
         self.add(EmptyGroupsInRE('check for empty groups in ITF', 'itf'))
         self.add(ExpandGroupsInItf('expand groups in Itf'))
         self.add(ReplaceClusterInterfaceInItfRE('replace cluster interfaces', 'itf'))
-        # "Not these interfaces" is the firewall's *other* protected
-        # interfaces, not every interface there is: `iifname != { ... }`
-        # would also match the loopback, an interface the object tree does
-        # not know and one the admin marked unprotected.  Same two steps,
-        # in the same order, as the iptables pipeline and as this
-        # platform's own NAT pipeline (fwbuilder
-        # Compiler::fullInterfaceNegationInRE, bug #2710034).
-        self.add(SingleObjectNegationItf('single object negation in Itf'))
-        self.add(ItfNegation('process negation in Itf'))
+        # "Not these interfaces" is every device but the named ones, the
+        # loopback and an interface created at run time included:
+        # `iifname != { ... }`, whatever the number of interfaces (#243).
+        self.add(SingleObjectNegationItf('negation in Itf', any_number=True))
         self.add(DecideOnChainForClassify('set chain for action is Classify'))
 
         self.add(InterfaceAndDirection('interface+dir'))
@@ -1045,8 +1039,12 @@ class CheckInterfaceAgainstAddressFamily(PolicyRuleProcessor):
 
         nft_comp = cast('PolicyCompiler_nft', self.compiler)
 
+        # A rule that excludes interfaces is about every other device, and
+        # what addresses the excluded ones have says nothing about those.
+        # Firewall Builder asks the first interface regardless and drops
+        # "not eth1" for IPv6 when eth1 has no IPv6 address.
         rule_iface = rule.itf[0] if rule.itf else None
-        if not isinstance(rule_iface, Interface):
+        if not isinstance(rule_iface, Interface) or rule.itf_single_object_negation:
             self.tmp_queue.append(rule)
             return True
 
@@ -1290,11 +1288,8 @@ class NftNegation(PolicyRuleProcessor):
     nftables has native != support for both single and multi-object,
     so we just convert all negation flags directly — no temp chains needed.
 
-    The interface element is *not* one of them.  It is handled far
-    upstream by `SingleObjectNegationItf` and `ItfNegation`, because "not
-    these interfaces" means the firewall's other protected interfaces and
-    not every interface there is - `iifname != { ... }` would also match
-    the loopback and whatever the object tree does not know about.
+    The interface element is converted the same way, but far upstream by
+    `SingleObjectNegationItf`, before the rule is split by direction.
 
     The service element needs a second rule on top of the ``!=``, which
     :class:`AddOtherProtocolsForNegatedService` adds.
@@ -2355,6 +2350,9 @@ class DecideOnChainIfLoopback(PolicyRuleProcessor):
             and rule.is_dst_any()
             and not rule.ipt_chain
             and not rule.is_itf_any()
+            # "Not the loopback" is a rule about every other device, and
+            # those carry forwarded traffic too.
+            and not rule.itf_single_object_negation
         ):
             iface = rule.itf[0] if rule.itf else None
             if isinstance(iface, Interface) and iface.is_loopback():

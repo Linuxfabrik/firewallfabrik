@@ -79,6 +79,8 @@ Mirror of `SplitIfSrcNegAndFw` for Dst. Creates an INPUT chain rule with the who
 
 Converts element negation flags to `single_object_negation` flags for nftables' native `!=` operator. Unlike iptables (which needs temp chains for multi-object negation), nftables supports `!=` for both single and multi-object sets, so this processor simply converts all `src`/`dst`/`srv` negation flags directly — no chain splitting needed.
 
+The Itf element is converted the same way by `SingleObjectNegationItf(any_number=True)` at the head of the pipeline, before the rule is split by direction, and printed as `iifname != { "eth0", "eth1" }`. `ConvertToAtomicForInterfaces` keeps such an element whole. `CheckInterfaceAgainstAddressFamily` and `DecideOnChainIfLoopback` leave a rule that excludes its interfaces alone, because it is about every other device.
+
 ### `SplitIfSrcAny` / `SplitIfDstAny` — Split
 
 If Src/Dst is "any" (or has `single_object_negation` with a non-firewall object), creates an additional rule for the OUTPUT/INPUT chain. The original remains for FORWARD. First checks the `firewall_is_part_of_any_and_networks` option (per-rule then global) — if not set, passes the rule through unchanged.
@@ -285,7 +287,7 @@ Begin → SingleRuleFilter → DeprecateOptionRoute →
 ClearTagClassifyInFilter → ClearActionInTagClassifyIfMangle → ClearLogInMangle →
 StoreAction → Logging1 →
 EmptyGroupsInRE(itf) → ExpandGroupsInItf → ReplaceClusterInterfaceInItfRE(itf) →
-SingleObjectNegationItf → ItfNegation → DecideOnChainForClassify → InterfaceAndDirection → SplitIfIfaceAndDirectionBoth →
+SingleObjectNegationItf → DecideOnChainForClassify → InterfaceAndDirection → SplitIfIfaceAndDirectionBoth →
 ResolveMultiAddress →
 RecursiveGroupsInRE(src/dst/srv) → EmptyGroupsInRE(src/dst/srv/itf) →
 ExpandGroups → DropRuleWithEmptyRE →
@@ -383,7 +385,8 @@ the feature at all, independent of our implementation.
 | Pipe | `queue`, queue number 0, the same queue the iptables QUEUE target uses |
 | Accounting | `counter name "..."` plus a counter object declared in the table |
 | Negation expansion (policy) | Native `!=` via `NftNegation` + `SplitIfSrcNegAndFw` / `SplitIfDstNegAndFw`; a negated time that names both a window of the day and a set of weekdays, and a negated service element no single rule can exclude, become a jump / return / action chain, the way iptables says every negated element |
-| NAT interface negation | `SingleObjectNegationItfInb` / `SingleObjectNegationItfOutb` + `!=` output |
+| Interface negation (policy) | `SingleObjectNegationItf` + `!=` output for any number of interfaces |
+| NAT interface negation | `SingleObjectNegationItfInb` / `SingleObjectNegationItfOutb` + `!=` output for one interface; several are replaced by the firewall's other interfaces (`ItfInbNegation` / `ItfOutbNegation`) |
 | NAT OSrc/ODst negation | `SingleObjectNegationOSrc` / `SingleObjectNegationODst` inline `!` flags |
 | NAT local_nat | `SplitIfOSrcAny` + `SplitIfOSrcMatchesFw` + `LocalNATRule` |
 | NAT ReplaceFirewallObjectsTSrc | Replaces firewall in TSrc with the interface facing ODst |

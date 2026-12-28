@@ -519,8 +519,11 @@ class SplitHelperAssignment(BasicRuleProcessor):
     source or destination is widened to "any" in the copy, because the
     assignment only decides which connections the helper reads, and the
     rule itself still decides which it accepts; a negated time window
-    goes the same way, for the same reason.  A negated service element
-    assigns nothing: "not FTP" is not a request for the FTP helper.
+    goes the same way, for the same reason, and so do several excluded
+    interfaces on iptables, which would otherwise become a chain in
+    ``ItfNegation`` (one excluded interface, and any number on nftables,
+    is said in the rule and stays).  A negated service element assigns
+    nothing: "not FTP" is not a request for the FTP helper.
 
     The copy goes in front of the rule: on nftables the assignment is a
     statement of its own in the same chain, and it has to see the first
@@ -551,7 +554,7 @@ class SplitHelperAssignment(BasicRuleProcessor):
             copy_rule.srv = services
             copy_rule.helper_assign = helper
             copy_rule.options = {'stateless': True}
-            for slot in ('src', 'dst', 'when'):
+            for slot in ('src', 'dst', 'when', 'itf'):
                 if copy_rule.get_neg(slot):
                     setattr(copy_rule, slot, [])
                     copy_rule.negations[slot] = False

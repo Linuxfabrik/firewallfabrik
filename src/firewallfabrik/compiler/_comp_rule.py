@@ -144,6 +144,16 @@ class CompRule:
     odst_single_object_negation: bool = False
     osrv_single_object_negation: bool = False
     srv_single_object_negation: bool = False
+    # The interfaces are the ones a negated element excludes and the rule
+    # is the RETURN that takes their packets out of the chain again
+    # (iptables).  Such a rule is about the device alone: it stays whatever
+    # addresses the interface object carries.
+    itf_excluded: bool = False
+    # Shadowing pass only: the element stood for "every interface but
+    # these" and now lists the other interfaces of the firewall object,
+    # which is less than the rule matches.  Holds the ids of the excluded
+    # interfaces, None for a rule that excludes none.
+    itf_excluded_ids: frozenset | None = None
 
     # Optimization flags
     ipt_multiport: bool = False  # iptables -m multiport

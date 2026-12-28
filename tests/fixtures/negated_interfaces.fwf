@@ -1,0 +1,178 @@
+name: 'Test: negated interfaces'
+libraries:
+  - name: 'Test Objects'
+    children:
+      - type: 'TCPService'
+        name: 'ftp'
+        data:
+          conntrack_helper: 'ftp'
+        dst_range_start: 21
+        dst_range_end: 21
+      - type: 'Firewall'
+        name: 'fw-test'
+        data:
+          platform: 'nftables'
+          host_OS: 'linux24'
+          version: ''
+        options:
+          accept_established: true
+          configure_interfaces: false
+          load_modules: false
+          manage_virtual_addr: false
+          use_iptables_restore: true
+          verify_interfaces: false
+        interfaces:
+          - name: 'eth0'
+            addresses:
+              - type: 'IPv4'
+                name: 'eth0-addr'
+                inet_addr_mask:
+                  address: '192.0.2.1'
+                  netmask: '255.255.255.0'
+              - type: 'IPv6'
+                name: 'eth0-addr-v6'
+                inet_addr_mask:
+                  address: '2001:db8:1::1'
+                  netmask: '64'
+          - name: 'eth1'
+            addresses:
+              - type: 'IPv4'
+                name: 'eth1-addr'
+                inet_addr_mask:
+                  address: '198.51.100.1'
+                  netmask: '255.255.255.0'
+          - name: 'eth2'
+            addresses:
+              - type: 'IPv4'
+                name: 'eth2-addr'
+                inet_addr_mask:
+                  address: '203.0.113.1'
+                  netmask: '255.255.255.0'
+              - type: 'IPv6'
+                name: 'eth2-addr-v6'
+                inet_addr_mask:
+                  address: '2001:db8:3::1'
+                  netmask: '64'
+          - name: 'lo'
+            addresses:
+              - type: 'IPv4'
+                name: 'lo-addr'
+                inet_addr_mask:
+                  address: '127.0.0.1'
+                  netmask: '255.0.0.0'
+        rule_sets:
+          - type: 'Policy'
+            name: 'Policy'
+            ipv4: true
+            ipv6: true
+            top: true
+            rules:
+              - type: 'PolicyRule'
+                comment: 'Several interfaces, inbound'
+                action: 'Accept'
+                direction: 'Inbound'
+                negations:
+                  itf: true
+                itf:
+                  - 'Library:Test Objects/Firewall:fw-test/Interface:eth0'
+                  - 'Library:Test Objects/Firewall:fw-test/Interface:eth1'
+                srv:
+                  - 'Library:Test Objects/TCPService:ssh'
+              - type: 'PolicyRule'
+                position: 1
+                comment: 'Several interfaces, outbound'
+                action: 'Accept'
+                direction: 'Outbound'
+                negations:
+                  itf: true
+                itf:
+                  - 'Library:Test Objects/Firewall:fw-test/Interface:eth1'
+                  - 'Library:Test Objects/Firewall:fw-test/Interface:eth2'
+                srv:
+                  - 'Library:Test Objects/TCPService:https'
+              - type: 'PolicyRule'
+                position: 2
+                comment: 'Several interfaces, both directions'
+                action: 'Deny'
+                direction: 'Both'
+                negations:
+                  itf: true
+                itf:
+                  - 'Library:Test Objects/Firewall:fw-test/Interface:eth0'
+                  - 'Library:Test Objects/Firewall:fw-test/Interface:eth2'
+                srv:
+                  - 'Library:Test Objects/TCPService:telnet'
+              - type: 'PolicyRule'
+                position: 3
+                comment: 'One interface'
+                action: 'Accept'
+                direction: 'Inbound'
+                negations:
+                  itf: true
+                itf:
+                  - 'Library:Test Objects/Firewall:fw-test/Interface:eth0'
+                srv:
+                  - 'Library:Test Objects/TCPService:https-alt'
+              - type: 'PolicyRule'
+                position: 4
+                comment: 'One interface that has no IPv6 address'
+                action: 'Accept'
+                direction: 'Inbound'
+                negations:
+                  itf: true
+                itf:
+                  - 'Library:Test Objects/Firewall:fw-test/Interface:eth1'
+                srv:
+                  - 'Library:Test Objects/TCPService:smtp'
+              - type: 'PolicyRule'
+                position: 5
+                comment: 'Every interface but the loopback'
+                action: 'Deny'
+                direction: 'Inbound'
+                negations:
+                  itf: true
+                itf:
+                  - 'Library:Test Objects/Firewall:fw-test/Interface:lo'
+                srv:
+                  - 'Library:Test Objects/TCPService:imap'
+              - type: 'PolicyRule'
+                position: 6
+                comment: 'Several interfaces and a service with a connection tracking
+                  helper'
+                action: 'Accept'
+                direction: 'Inbound'
+                negations:
+                  itf: true
+                itf:
+                  - 'Library:Test Objects/Firewall:fw-test/Interface:eth0'
+                  - 'Library:Test Objects/Firewall:fw-test/Interface:eth1'
+                srv:
+                  - 'Library:Test Objects/TCPService:ftp'
+              - type: 'PolicyRule'
+                position: 7
+                action: 'Deny'
+                direction: 'Both'
+      - type: 'TCPService'
+        name: 'https'
+        dst_range_start: 443
+        dst_range_end: 443
+      - type: 'TCPService'
+        name: 'https-alt'
+        dst_range_start: 8443
+        dst_range_end: 8443
+      - type: 'TCPService'
+        name: 'imap'
+        dst_range_start: 143
+        dst_range_end: 143
+      - type: 'TCPService'
+        name: 'smtp'
+        dst_range_start: 25
+        dst_range_end: 25
+      - type: 'TCPService'
+        name: 'ssh'
+        dst_range_start: 22
+        dst_range_end: 22
+      - type: 'TCPService'
+        name: 'telnet'
+        dst_range_start: 23
+        dst_range_end: 23
