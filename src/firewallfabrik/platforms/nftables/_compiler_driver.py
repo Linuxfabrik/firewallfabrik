@@ -1359,7 +1359,18 @@ class CompilerDriver_nft(CompilerDriver):
         # (`OSConfigurator_linux24.DEFAULT_TOOL_PATHS`).  A single absolute
         # path is right for one distribution and wrong for the next, and
         # the script's own `find_program` then stops the activation.
-        nft_path = self.firewall_option(fw, 'nft_path') or 'nft'
+        # `linux24_path_nft` is the key the Linux host settings dialog
+        # writes; `nft_path` is the nftables schema's own and has no
+        # widget.  Same order as for ip below.  A firewall imported with
+        # a host OS fwf has no schema for, such as ipcop, carries the ip
+        # and logger keys in its data file but not this one, so the
+        # lookup of its default has nothing to read, the way it is for
+        # the IPv6 reverse path filter.
+        try:
+            nft_from_dialog = self.firewall_option(fw, 'linux24_path_nft')
+        except (KeyError, ModuleNotFoundError):
+            nft_from_dialog = ''
+        nft_path = nft_from_dialog or self.firewall_option(fw, 'nft_path') or 'nft'
 
         # Build comment block
         comment_text = (fw.comment or '').rstrip('\n')

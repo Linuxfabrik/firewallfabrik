@@ -1075,7 +1075,20 @@ the probes.</string>
        <item row="15" column="1" colspan="2">
         <widget class="QLineEdit" name="linux24_path_ip6tables_save" />
        </item>
-       <item row="16" column="2">
+       <item row="16" column="0">
+        <widget class="QLabel" name="label_nft">
+         <property name="text">
+          <string>nft:</string>
+         </property>
+         <property name="alignment">
+          <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
+         </property>
+        </widget>
+       </item>
+       <item row="16" column="1" colspan="2">
+        <widget class="QLineEdit" name="linux24_path_nft" />
+       </item>
+       <item row="17" column="2">
         <spacer>
          <property name="orientation">
           <enum>Qt::Orientation::Vertical</enum>
@@ -1488,6 +1501,7 @@ Explanation of this parameter can be found at&lt;br&gt;
   <tabstop>linux24_path_ip6tables_restore</tabstop>
   <tabstop>linux24_path_iptables_save</tabstop>
   <tabstop>linux24_path_ip6tables_save</tabstop>
+  <tabstop>linux24_path_nft</tabstop>
   <tabstop>tabWidget</tabstop>
  </tabstops>
  <resources />

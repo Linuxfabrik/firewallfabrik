@@ -35,6 +35,7 @@ _FWBUILDER_KEYS = {'linux24_data_dir': 'data_dir'}
 _COMBOS: dict[str, str] = {}
 _SPINBOXES: dict[str, str] = {}
 _LINE_EDITS: dict[str, str] = {}
+_IPTABLES_UNSUPPORTED_WIDGETS: list[str] = []
 _NFTABLES_UNSUPPORTED_WIDGETS: list[str] = []
 _NFTABLES_UNSUPPORTED_LABELS: list[str] = []
 _DEPRECATED_WIDGETS: list[str] = []
@@ -51,6 +52,8 @@ for _key, _entry in _SCHEMA.items():
         _SPINBOXES[_key] = _widget
     elif _typ == 'str':
         _LINE_EDITS[_key] = _widget
+    if not _entry.get('iptables_supported', True):
+        _IPTABLES_UNSUPPORTED_WIDGETS.append(_widget)
     if not _entry.get('nftables_supported', True):
         _NFTABLES_UNSUPPORTED_WIDGETS.append(_widget)
         _label = _entry.get('label')
@@ -98,6 +101,8 @@ class LinuxSettingsDialog(QDialog):
         self._disable_deprecated()
         if platform == 'nftables':
             self._disable_for_nftables()
+        else:
+            self._disable_for_iptables()
         self.accepted.connect(self._save_settings)
 
     def _apply_tooltips(self):
@@ -156,12 +161,17 @@ class LinuxSettingsDialog(QDialog):
             if widget is not None:
                 widget.setEnabled(False)
 
-        # Disable the iptables-only tabs: Path (2) and Data (4). The TCP
-        # and conntrack tabs hold backend-independent /proc/sys settings
-        # and stay enabled; individual unsupported widgets on them are
-        # handled by the per-widget loop above.
-        for idx in (2, 4):
-            self.tabWidget.setTabEnabled(idx, False)
+        # No tab is disabled as a whole: every one holds something the
+        # nftables compiler reads.  Path has nft, ip and logger, which the
+        # script calls by the paths set there, and Data has the directory
+        # that stands for %DATADIR% in a run-time address table.
+
+    def _disable_for_iptables(self):
+        """Disable widgets only the nftables compiler reads."""
+        for name in _IPTABLES_UNSUPPORTED_WIDGETS:
+            widget = getattr(self, name, None)
+            if widget is not None:
+                widget.setEnabled(False)
 
     def _populate(self):
         opts = self._fw.options or {}

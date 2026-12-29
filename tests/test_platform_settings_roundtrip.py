@@ -118,3 +118,38 @@ def test_the_reverse_path_filter_keeps_every_mode(stored):
     dlg.linux24_rp_filter.setCurrentText('Loose')
     dlg.accept()
     assert dlg._fw.options['linux24_rp_filter'] == '2'
+
+
+def test_the_path_tab_serves_an_nftables_firewall():
+    """The nftables script calls nft, ip and logger by these paths (#166)."""
+    dlg = LinuxSettingsDialog(_Firewall({}), platform='nftables')
+    path_tab = dlg.tabWidget.indexOf(dlg.linux24_path_ip.parentWidget())
+    assert dlg.tabWidget.isTabEnabled(path_tab)
+    for name in ('linux24_path_ip', 'linux24_path_logger', 'linux24_path_nft'):
+        assert getattr(dlg, name).isEnabled(), name
+    for name in ('linux24_path_iptables', 'linux24_path_modprobe'):
+        assert not getattr(dlg, name).isEnabled(), name
+
+    # %DATADIR% of a run-time address table is resolved for nftables too.
+    assert dlg.tabWidget.isTabEnabled(dlg.tabWidget.indexOf(dlg.tab_2))
+    assert dlg.linux24_data_dir.isEnabled()
+
+    dlg.linux24_path_nft.setText('/usr/local/sbin/nft')
+    dlg.accept()
+    assert dlg._fw.options['linux24_path_nft'] == '/usr/local/sbin/nft'
+
+
+def test_an_iptables_firewall_is_not_offered_the_nft_path():
+    dlg = LinuxSettingsDialog(_Firewall({}), platform='iptables')
+    assert not dlg.linux24_path_nft.isEnabled()
+    assert dlg.linux24_path_iptables.isEnabled()
+
+
+@pytest.mark.parametrize('platform', ['iptables', 'nftables'])
+def test_an_empty_tool_path_shows_no_path_the_script_does_not_use(platform):
+    """A placeholder reads as what the compiler writes for an empty field."""
+    dlg = LinuxSettingsDialog(_Firewall({}), platform=platform)
+    for name in ('linux24_path_iptables', 'linux24_path_ip', 'linux24_path_nft'):
+        field = getattr(dlg, name)
+        assert field.placeholderText() == '', name
+        assert 'in front of its PATH' in field.toolTip(), name

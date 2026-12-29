@@ -114,7 +114,7 @@ The following tables list every setting from the firewall settings dialogs and t
 | Options | Log martians | `linux24_log_martians` | tri-state (`''` no change, `'1'` on, `'0'` off) | `''` | iptables, nftables |
 | Path | brctl: | `linux24_path_brctl` | string | `''` | iptables |
 | Path | ifenslave: | `linux24_path_ifenslave` | string | `''` | iptables |
-| Path | ip: | `linux24_path_ip` | string | `''` | iptables |
+| Path | ip: | `linux24_path_ip` | string | `''` | iptables, nftables |
 | Path | ip6tables: | `linux24_path_ip6tables` | string | `''` | iptables |
 | Path | ip6tables-restore: | `linux24_path_ip6tables_restore` | string | `''` | iptables |
 | Path | ip6tables-save: | `linux24_path_ip6tables_save` | string | `''` | iptables |
@@ -122,9 +122,10 @@ The following tables list every setting from the firewall settings dialogs and t
 | Path | iptables: | `linux24_path_iptables` | string | `''` | iptables |
 | Path | iptables-restore: | `linux24_path_iptables_restore` | string | `''` | iptables |
 | Path | iptables-save: | `linux24_path_iptables_save` | string | `''` | iptables |
-| Path | logger: | `linux24_path_logger` | string | `''` | iptables |
+| Path | logger: | `linux24_path_logger` | string | `''` | iptables, nftables |
 | Path | lsmod: | `linux24_path_lsmod` | string | `''` | iptables |
 | Path | modprobe: | `linux24_path_modprobe` | string | `''` | iptables |
+| Path | nft: | `linux24_path_nft` | string | `''` | nftables |
 | Path | vconfig: | `linux24_path_vconfig` | string | `''` | iptables |
 | Options | Kernel anti-spoofing protection | `linux24_rp_filter` | tri-state (`''` no change, `'1'` on (strict), `'2'` loose, `'0'` off) | `''` | iptables, nftables |
 | TCP | TCP ECN | `linux24_tcp_ecn` | tri-state (`''` no change, `'1'` on, `'0'` off) | `''` | iptables, nftables |

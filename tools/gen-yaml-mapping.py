@@ -228,7 +228,7 @@ def build_host_os_table():
             continue
         tab = widgets.get(opt.get('widget'), {}).get('tab', '')
         label = resolve_label(opt, ui_index) or key
-        avail = ['iptables']
+        avail = ['iptables'] if opt.get('iptables_supported', True) else []
         if opt.get('nftables_supported', True):
             avail.append('nftables')
         rows.append(

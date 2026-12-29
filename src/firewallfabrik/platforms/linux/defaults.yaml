@@ -190,10 +190,10 @@ options:
     supported: true
     nftables_supported: false
     widget: 'linux24_path_brctl'
-    placeholder: '/sbin/brctl'
     description: >-
       Path to the brctl binary for bridge interface management.
-      Leave empty to use the compiler default.
+      Leave empty to have the script call it by name; the script puts
+      /sbin, /usr/sbin, /bin and /usr/bin in front of its PATH.
 
   linux24_path_ifconfig:
     type: 'str'
@@ -201,10 +201,10 @@ options:
     supported: true
     nftables_supported: false
     widget: ~
-    placeholder: '/sbin/ifconfig'
     description: >-
       Path to the ifconfig binary (legacy, used by older configlets).
-      Leave empty to use the compiler default.
+      Leave empty to have the script call it by name; the script puts
+      /sbin, /usr/sbin, /bin and /usr/bin in front of its PATH.
 
   linux24_path_ifenslave:
     type: 'str'
@@ -212,10 +212,10 @@ options:
     supported: true
     nftables_supported: false
     widget: 'linux24_path_ifenslave'
-    placeholder: '/sbin/ifenslave'
     description: >-
       Path to the ifenslave binary for bonding interface management.
-      Leave empty to use the compiler default.
+      Leave empty to have the script call it by name; the script puts
+      /sbin, /usr/sbin, /bin and /usr/bin in front of its PATH.
 
   linux24_path_ip:
     type: 'str'
@@ -223,10 +223,11 @@ options:
     supported: true
     nftables_supported: true
     widget: 'linux24_path_ip'
-    placeholder: '/sbin/ip'
     description: >-
       Path to the ip binary (iproute2) for interface and address
-      configuration. Leave empty to use the compiler default.
+      configuration.
+      Leave empty to have the script call it by name; the script puts
+      /sbin, /usr/sbin, /bin and /usr/bin in front of its PATH.
 
   linux24_path_ip6tables:
     type: 'str'
@@ -234,10 +235,10 @@ options:
     supported: true
     nftables_supported: false
     widget: 'linux24_path_ip6tables'
-    placeholder: '/sbin/ip6tables'
     description: >-
       Path to the ip6tables binary.
-      Leave empty to use the compiler default.
+      Leave empty to have the script call it by name; the script puts
+      /sbin, /usr/sbin, /bin and /usr/bin in front of its PATH.
 
   linux24_path_ip6tables_restore:
     type: 'str'
@@ -245,10 +246,10 @@ options:
     supported: true
     nftables_supported: false
     widget: 'linux24_path_ip6tables_restore'
-    placeholder: '/sbin/ip6tables-restore'
     description: >-
       Path to the ip6tables-restore binary.
-      Leave empty to use the compiler default.
+      Leave empty to have the script call it by name; the script puts
+      /sbin, /usr/sbin, /bin and /usr/bin in front of its PATH.
 
   linux24_path_ip6tables_save:
     type: 'str'
@@ -256,12 +257,12 @@ options:
     supported: true
     nftables_supported: false
     widget: 'linux24_path_ip6tables_save'
-    placeholder: '/sbin/ip6tables-save'
     description: >-
       Path to the ip6tables-save binary.  The script saves the running
       IPv6 ruleset with it before it changes anything, and puts that
-      ruleset back when the activation fails.  Leave empty to use the
-      compiler default.
+      ruleset back when the activation fails.
+      Leave empty to have the script call it by name; the script puts
+      /sbin, /usr/sbin, /bin and /usr/bin in front of its PATH.
 
   linux24_path_iptables:
     type: 'str'
@@ -269,10 +270,10 @@ options:
     supported: true
     nftables_supported: false
     widget: 'linux24_path_iptables'
-    placeholder: '/sbin/iptables'
     description: >-
       Path to the iptables binary.
-      Leave empty to use the compiler default.
+      Leave empty to have the script call it by name; the script puts
+      /sbin, /usr/sbin, /bin and /usr/bin in front of its PATH.
 
   linux24_path_iptables_restore:
     type: 'str'
@@ -280,10 +281,10 @@ options:
     supported: true
     nftables_supported: false
     widget: 'linux24_path_iptables_restore'
-    placeholder: '/sbin/iptables-restore'
     description: >-
       Path to the iptables-restore binary.
-      Leave empty to use the compiler default.
+      Leave empty to have the script call it by name; the script puts
+      /sbin, /usr/sbin, /bin and /usr/bin in front of its PATH.
 
   linux24_path_iptables_save:
     type: 'str'
@@ -291,12 +292,12 @@ options:
     supported: true
     nftables_supported: false
     widget: 'linux24_path_iptables_save'
-    placeholder: '/sbin/iptables-save'
     description: >-
       Path to the iptables-save binary.  The script saves the running
       IPv4 ruleset with it before it changes anything, and puts that
-      ruleset back when the activation fails.  Leave empty to use the
-      compiler default.
+      ruleset back when the activation fails.
+      Leave empty to have the script call it by name; the script puts
+      /sbin, /usr/sbin, /bin and /usr/bin in front of its PATH.
 
   linux24_path_ipset:
     type: 'str'
@@ -304,10 +305,10 @@ options:
     supported: true
     nftables_supported: false
     widget: 'linux24_path_ipset'
-    placeholder: '/usr/sbin/ipset'
     description: >-
       Path to the ipset binary.
-      Leave empty to use the compiler default.
+      Leave empty to have the script call it by name; the script puts
+      /sbin, /usr/sbin, /bin and /usr/bin in front of its PATH.
 
   linux24_path_logger:
     type: 'str'
@@ -315,10 +316,10 @@ options:
     supported: true
     nftables_supported: true
     widget: 'linux24_path_logger'
-    placeholder: '/usr/bin/logger'
     description: >-
       Path to the logger binary for syslog messages.
-      Leave empty to use the compiler default.
+      Leave empty to have the script call it by name; the script puts
+      /sbin, /usr/sbin, /bin and /usr/bin in front of its PATH.
 
   linux24_path_lsmod:
     type: 'str'
@@ -326,10 +327,10 @@ options:
     supported: true
     nftables_supported: false
     widget: 'linux24_path_lsmod'
-    placeholder: '/sbin/lsmod'
     description: >-
       Path to the lsmod binary.
-      Leave empty to use the compiler default.
+      Leave empty to have the script call it by name; the script puts
+      /sbin, /usr/sbin, /bin and /usr/bin in front of its PATH.
 
   linux24_path_modprobe:
     type: 'str'
@@ -337,10 +338,22 @@ options:
     supported: true
     nftables_supported: false
     widget: 'linux24_path_modprobe'
-    placeholder: '/sbin/modprobe'
     description: >-
       Path to the modprobe binary for loading kernel modules.
-      Leave empty to use the compiler default.
+      Leave empty to have the script call it by name; the script puts
+      /sbin, /usr/sbin, /bin and /usr/bin in front of its PATH.
+
+  linux24_path_nft:
+    type: 'str'
+    default: ''
+    supported: true
+    iptables_supported: false
+    nftables_supported: true
+    widget: 'linux24_path_nft'
+    description: >-
+      Path to the nft binary.
+      Leave empty to have the script call it by name; the script puts
+      /sbin, /usr/sbin, /bin and /usr/bin in front of its PATH.
 
   linux24_path_vconfig:
     type: 'str'
@@ -348,10 +361,10 @@ options:
     supported: true
     nftables_supported: false
     widget: 'linux24_path_vconfig'
-    placeholder: '/sbin/vconfig'
     description: >-
       Path to the vconfig binary for VLAN interface management.
-      Leave empty to use the compiler default.
+      Leave empty to have the script call it by name; the script puts
+      /sbin, /usr/sbin, /bin and /usr/bin in front of its PATH.
 
   linux24_rp_filter:
     type: 'tristate'

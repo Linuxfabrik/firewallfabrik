@@ -30,7 +30,11 @@ SRC = pathlib.Path(__file__).resolve().parent.parent / 'src' / 'firewallfabrik'
 TEMPLATE = SRC / 'resources' / 'templates' / 'nftables' / 'script.sh.j2'
 
 #: Shell variable -> the option key the Linux host settings dialog writes.
-NFT_SCRIPT_TOOLS = {'IP': 'linux24_path_ip', 'LOGGER': 'linux24_path_logger'}
+NFT_SCRIPT_TOOLS = {
+    'IP': 'linux24_path_ip',
+    'LOGGER': 'linux24_path_logger',
+    'NFT': 'linux24_path_nft',
+}
 
 
 def _linux_schema():
@@ -65,3 +69,35 @@ def test_the_driver_prefers_the_key_the_editor_writes():
     block = driver[driver.index('ip_path = (') :]
     block = block[: block.index("or 'ip'")]
     assert block.index("'linux24_path_ip'") < block.index("'ip_path'")
+
+
+def test_the_driver_prefers_the_nft_path_the_editor_writes():
+    """`nft_path` is the nftables schema's own key and has no widget."""
+    driver = (SRC / 'platforms' / 'nftables' / '_compiler_driver.py').read_text()
+    block = driver[driver.index("'linux24_path_nft'") :]
+    block = block[: block.index("or 'nft'")]
+    assert 'nft_from_dialog or' in block
+    assert block.index('nft_from_dialog or') < block.index("'nft_path'")
+
+
+def test_no_tool_path_promises_a_path_the_script_does_not_contain():
+    """An empty field means the bare name, looked up in PATH (#166).
+
+    The placeholders named /sbin/iptables and the like, which reads as
+    what the compiler writes for an empty field.  It writes the name.
+    """
+    from firewallfabrik.platforms.iptables._os_configurator import (
+        OSConfigurator_linux24,
+    )
+
+    paths = {
+        key: entry
+        for key, entry in _linux_schema().items()
+        if key.startswith('linux24_path_')
+    }
+    assert len(paths) >= 16
+    for key, entry in paths.items():
+        assert 'placeholder' not in entry, key
+        assert 'in front of its PATH' in entry['description'], key
+    for tool, written in OSConfigurator_linux24.DEFAULT_TOOL_PATHS.items():
+        assert '/' not in written, (tool, written)

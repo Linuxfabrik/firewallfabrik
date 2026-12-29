@@ -39,6 +39,7 @@ Each option entry contains:
 | `description` | Human-readable description, used as GUI tooltip |
 | `values` | (enum only) List of allowed values |
 | `label` | (linux only) Associated QLabel widget name, for disabling |
+| `iptables_supported` | (linux only) Whether the option is relevant for iptables — the editor greys the field out when it is false (`linux24_path_nft`) |
 | `nftables_supported` | (linux only) Whether the option is relevant for nftables — the editor greys the field out when it is false, so it has to be true for anything the generated nftables script uses |
 
 Example from `nftables/defaults.yaml`:
@@ -270,18 +271,15 @@ naming the same meter fails with EBUSY.
 Some options have an empty-string default (`''`) but the GUI should show a meaningful hint. For these, the YAML entry includes a `placeholder` field:
 
 ```yaml
-  linux24_path_iptables:
+  script_name_on_firewall:
     type: 'str'
     default: ''
-    placeholder: '/sbin/iptables'
-    description: >-
-      Path to the iptables binary.
-      Leave empty to use the compiler default.
+    placeholder: '<firewall name>.fw'
 ```
 
-The dialog's `_apply_placeholders()` method checks `placeholder` first, then falls back to `default`. This lets the GUI show a meaningful hint even when the stored default is an empty string.
+The dialog's `_apply_placeholders()` method shows the `placeholder` of an entry and nothing for an entry without one.
 
-> **Important**: Only use `placeholder` for options where an empty string genuinely means "use the compiler's built-in logic" (e.g. tool paths, where the compiler has its own `DEFAULT_TOOL_PATHS` dict). For options where the default is a concrete value, set `default` directly -- do **not** leave `default` empty and hide the real value in a Python `or` fallback.
+> **Important**: A placeholder is a promise about what the compiler does with an empty field, so it has to be what the compiler writes. The tool paths (`linux24_path_*`) have none: an empty field makes the script call the tool by its bare name (`DEFAULT_TOOL_PATHS`) and look it up in `/sbin`, `/usr/sbin`, `/bin`, `/usr/bin` and the `PATH` it was started with, and a placeholder such as `/sbin/iptables` named a path no script contains ([#166](https://github.com/Linuxfabrik/firewallfabrik/issues/166)). Their description says so instead. For options where the default is a concrete value, set `default` directly -- do **not** leave `default` empty and hide the real value in a Python `or` fallback.
 
 
 ## Adding a New Option

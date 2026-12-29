@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+GUI:
+
+* the Linux host settings have a field for the path of `nft` ([#166](https://github.com/Linuxfabrik/firewallfabrik/issues/166))
+
 ### Changed
 
 Compiler (nftables):
@@ -18,6 +24,11 @@ Compiler (nftables):
 Compiler (iptables, nftables):
 
 * an error about a rule says what became of the rule: left out, written without the object, or without effect ([#167](https://github.com/Linuxfabrik/firewallfabrik/issues/167))
+
+GUI:
+
+* the Linux host settings of an nftables firewall offer the Path and Data tabs, so the paths of `ip` and `logger` and the data directory can be set ([#166](https://github.com/Linuxfabrik/firewallfabrik/issues/166))
+* the tool path fields no longer show a path such as `/sbin/iptables` as if the script used it; an empty field calls the tool by name ([#166](https://github.com/Linuxfabrik/firewallfabrik/issues/166))
 
 
 ## [v3.8.1] - 2026-12-29
