@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+tbd
+
+
+## [v3.9.0] - 2026-12-29
+
 ### Added
 
 GUI:
@@ -914,7 +919,8 @@ Editor:
 Initial public beta pre-release: compile and install for iptables and nftables, with the Firewall Builder GUI.
 
 
-[Unreleased]: https://github.com/Linuxfabrik/firewallfabrik/compare/v3.8.1...HEAD
+[Unreleased]: https://github.com/Linuxfabrik/firewallfabrik/compare/v3.9.0...HEAD
+[v3.9.0]: https://github.com/Linuxfabrik/firewallfabrik/compare/v3.8.1...v3.9.0
 [v3.8.1]: https://github.com/Linuxfabrik/firewallfabrik/compare/v3.8.0...v3.8.1
 [v3.8.0]: https://github.com/Linuxfabrik/firewallfabrik/compare/v3.7.7...v3.8.0
 [v3.7.7]: https://github.com/Linuxfabrik/firewallfabrik/compare/v3.7.6...v3.7.7
