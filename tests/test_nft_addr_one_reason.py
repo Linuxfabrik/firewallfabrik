@@ -17,6 +17,10 @@
 on top of it, so a rule about an interface without an address was reported
 twice - the specific sentence first and the vague one after it.  The
 counterpart in the NAT printer was corrected before this one.
+
+The sentence also says what became of the rule (#167): left out, or written
+without the object.  A negated element that lost an object would match that
+object as well, so such a rule is left out.
 """
 
 import uuid
@@ -72,7 +76,9 @@ def test_an_interface_without_an_address_is_reported_once():
         _rule(), [_addressless_interface()], 'ip saddr', ''
     )
     assert result is None
-    assert printer.compiler.errors == ['Interface "eth0" has no addresses']
+    assert printer.compiler.errors == [
+        'Interface "eth0" has no addresses; the rule is left out'
+    ]
 
 
 def test_an_element_that_says_nothing_still_gets_the_general_reason():
@@ -90,7 +96,9 @@ def test_an_element_that_says_nothing_still_gets_the_general_reason():
     printer = _printer()
     result = printer._print_addr_match(_rule(), [empty], 'ip saddr', '')
     assert result is None
-    assert printer.compiler.errors == ['Could not resolve any source addresses']
+    assert printer.compiler.errors == [
+        'Could not resolve any source addresses; the rule is left out'
+    ]
 
 
 def test_an_object_with_an_address_is_not_reported_at_all():
@@ -105,3 +113,59 @@ def test_an_object_with_an_address_is_not_reported_at_all():
     assert result == 'ip saddr 192.0.2.1'
     assert not printer.compiler.errors
     assert not printer.compiler.warnings
+
+
+def _host(name: str, address: str) -> IPv4:
+    addr = IPv4()
+    addr.name = name
+    addr.inet_addr_mask = {'address': address, 'netmask': '255.255.255.255'}
+    return addr
+
+
+def test_a_positive_element_is_written_without_the_object_and_says_so():
+    printer = _printer()
+    result = printer._print_addr_match(
+        _rule(),
+        [_host('host-a', '192.0.2.1'), _addressless_interface()],
+        'ip saddr',
+        '',
+    )
+    assert result == 'ip saddr 192.0.2.1'
+    assert printer.compiler.errors == [
+        'Interface "eth0" has no addresses; the rule is written without it'
+    ]
+
+
+def test_a_negated_element_that_lost_an_object_costs_the_rule():
+    """ "not A, not eth0" without eth0 would match eth0 as well."""
+    printer = _printer()
+    result = printer._print_addr_match(
+        _rule(),
+        [_host('host-a', '192.0.2.1'), _addressless_interface()],
+        'ip saddr',
+        '!= ',
+    )
+    assert result is None
+    assert printer.compiler.errors == [
+        'Interface "eth0" has no addresses; the rule is left out'
+    ]
+
+
+def test_an_object_without_an_address_is_named_next_to_one_that_has_one():
+    empty = IPv4()
+    empty.name = 'nothing'
+    empty.inet_addr_mask = {'address': '', 'netmask': ''}
+
+    printer = _printer()
+    objects = [_host('host-a', '192.0.2.1'), empty]
+    assert printer._print_addr_match(_rule(), objects, 'ip saddr', '') == (
+        'ip saddr 192.0.2.1'
+    )
+    assert not printer.compiler.errors
+    assert printer.compiler.warnings == [
+        '"nothing" has no address; the rule is written without it'
+    ]
+
+    printer = _printer()
+    assert printer._print_addr_match(_rule(), objects, 'ip saddr', '!= ') is None
+    assert printer.compiler.errors == ['"nothing" has no address; the rule is left out']

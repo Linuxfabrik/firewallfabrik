@@ -105,3 +105,48 @@ def test_an_object_with_an_address_still_renders():
     assert result == ['ip saddr 192.0.2.1']
     assert not printer.compiler.errors
     assert not printer.compiler.warnings
+
+
+def _host_address(name='host-a', address='192.0.2.1'):
+    addr = IPv4()
+    addr.name = name
+    addr.inet_addr_mask = {'address': address, 'netmask': '255.255.255.255'}
+    return addr
+
+
+def test_a_positive_element_is_written_without_the_object_and_says_so():
+    """What became of the rule is part of the message (#167)."""
+    printer = _printer()
+    result = printer._print_addr_match(
+        _rule(),
+        [_host_address(), _addressless_interface()],
+        'ip saddr',
+        'ether saddr',
+        negated=False,
+    )
+    assert result == ['ip saddr 192.0.2.1']
+    assert printer.compiler.warnings == [
+        '"eth0" has no address; the rule is written without it'
+    ]
+
+
+def test_a_negated_element_that_lost_an_object_costs_the_rule():
+    """ "not A, not eth0" without eth0 would translate for eth0 as well."""
+    printer = _printer()
+    result = printer._print_addr_match(
+        _rule(),
+        [_host_address(), _addressless_interface()],
+        'ip saddr',
+        'ether saddr',
+        negated=True,
+    )
+    assert result is None
+    assert any('the rule is left out' in msg for msg in printer.compiler.errors)
+
+
+def test_a_translation_target_without_an_address_costs_the_rule():
+    printer = _printer()
+    assert printer._print_addr(_addressless_interface(), _rule(), for_match=False) == ''
+    assert printer.compiler.errors == [
+        'Interface "eth0" has no addresses. The rule is left out'
+    ]

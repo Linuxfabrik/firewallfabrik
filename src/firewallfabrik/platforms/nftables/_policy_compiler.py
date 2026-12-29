@@ -2858,7 +2858,9 @@ class DecideOnTarget(PolicyRuleProcessor):
                 rule.ipt_target = nft_object_name(branch_name)
             else:
                 self.compiler.error(
-                    rule, 'Branching rule refers to a rule set that does not exist'
+                    rule,
+                    'Branching rule refers to a rule set that does not exist'
+                    '. The rule is left out',
                 )
             return True
 
@@ -2874,11 +2876,14 @@ class DecideOnTarget(PolicyRuleProcessor):
             if rule.action in not_yet:
                 self.compiler.error(
                     rule,
-                    f'{action_name} action not yet supported by nftables compiler',
+                    f'{action_name} action not yet supported by nftables compiler'
+                    '. The rule is left out',
                 )
             else:
                 self.compiler.error(
-                    rule, f'{action_name} action not supported in nftables'
+                    rule,
+                    f'{action_name} action not supported in nftables'
+                    '. The rule is left out',
                 )
 
         return True

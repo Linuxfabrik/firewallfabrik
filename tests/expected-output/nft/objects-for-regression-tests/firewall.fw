@@ -13,8 +13,8 @@
 #
 #  this is simple firewall with two interfaces. Test regular policy rules, including IP_fragments rule
 #
-# Rule 23 (global): IP service matching the "timestamp" IP option is not supported by nftables, which can only match the lsrr, ssrr, rr and router-alert options
-# Rule 25 (global): IP service has an invalid DSCP value "AF4"; use a DiffServ class (for example af41) or a numeric code point
+# Rule 23 (global): IP service matching the "timestamp" IP option is not supported by nftables, which can only match the lsrr, ssrr, rr and router-alert options. The rule is not written for this service
+# Rule 25 (global): IP service has an invalid DSCP value "AF4"; use a DiffServ class (for example af41) or a numeric code point. The rule is not written for this service
 # Rule 46 (global): Custom service 'talk' is not configured for 'nftables'
 # Rule 47 (global): Custom service 'talk' is not configured for 'nftables'
 # Rule 48 (global): Custom service 'talk' is not configured for 'nftables'
@@ -445,9 +445,9 @@ table ip fwf_filter {
         #
         # Rule 23 (global)
         #
-        # Rule 23 (global): IP service matching the "timestamp" IP option is not supported by nftables, which can only match the lsrr, ssrr, rr and router-alert options
+        # Rule 23 (global): IP service matching the "timestamp" IP option is not supported by nftables, which can only match the lsrr, ssrr, rr and router-alert options. The rule is not written for this service
         ip option rr exists counter drop
-        # Rule 23 (global): IP service matching the "timestamp" IP option is not supported by nftables, which can only match the lsrr, ssrr, rr and router-alert options
+        # Rule 23 (global): IP service matching the "timestamp" IP option is not supported by nftables, which can only match the lsrr, ssrr, rr and router-alert options. The rule is not written for this service
         ip option lsrr exists ip option ssrr exists counter drop
         #
         # Rule 24 (global)
@@ -626,9 +626,9 @@ table ip fwf_filter {
         #
         # Rule 23 (global)
         #
-        # Rule 23 (global): IP service matching the "timestamp" IP option is not supported by nftables, which can only match the lsrr, ssrr, rr and router-alert options
+        # Rule 23 (global): IP service matching the "timestamp" IP option is not supported by nftables, which can only match the lsrr, ssrr, rr and router-alert options. The rule is not written for this service
         ip option rr exists counter drop
-        # Rule 23 (global): IP service matching the "timestamp" IP option is not supported by nftables, which can only match the lsrr, ssrr, rr and router-alert options
+        # Rule 23 (global): IP service matching the "timestamp" IP option is not supported by nftables, which can only match the lsrr, ssrr, rr and router-alert options. The rule is not written for this service
         ip option lsrr exists ip option ssrr exists counter drop
         #
         # Rule 24 (global)

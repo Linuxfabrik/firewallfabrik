@@ -609,6 +609,19 @@ class PrintRule(PolicyRuleProcessor):
         target = rule.ipt_target or ''
         return target == 'RETURN' or target.startswith('.')
 
+    @classmethod
+    def _fate_without_address(cls, rule: CompRule) -> str:
+        """How a message about an address that cannot be written ends.
+
+        A rule reaches the printer with one object per element, so what is
+        left out is the copy of the rule for this object.  The RETURN rule
+        of a negation chain stays, without its match, and the rule it
+        belongs to then does nothing (`_keeps_the_ruleset_tighter`).
+        """
+        if cls._keeps_the_ruleset_tighter(rule):
+            return '; the rule has no effect'
+        return '; the rule is not written for this address'
+
     def _get_first_srv(self, rule: CompRule):
         """Get the first service object from the rule."""
         if rule.is_srv_any():
@@ -1017,7 +1030,9 @@ class PrintRule(PolicyRuleProcessor):
         if addr:
             return self._print_single_option_with_negation(' -s', rule, 'src', addr)
         self.compiler.error(
-            rule, f'Could not resolve a source address for "{obj.name}"'
+            rule,
+            f'Could not resolve a source address for "{obj.name}"'
+            f'{self._fate_without_address(rule)}',
         )
         return None
 
@@ -1034,7 +1049,8 @@ class PrintRule(PolicyRuleProcessor):
             self.compiler.error(
                 rule,
                 f'MAC address "{obj.get_address()}" cannot be used as a '
-                'destination, iptables can only match the source MAC',
+                'destination, iptables can only match the source MAC'
+                '. The rule is not written for this address',
             )
             return None
         if isinstance(obj, AddressRange):
@@ -1045,7 +1061,9 @@ class PrintRule(PolicyRuleProcessor):
         if addr:
             return self._print_single_option_with_negation(' -d', rule, 'dst', addr)
         self.compiler.error(
-            rule, f'Could not resolve a destination address for "{obj.name}"'
+            rule,
+            f'Could not resolve a destination address for "{obj.name}"'
+            f'{self._fate_without_address(rule)}',
         )
         return None
 
@@ -1369,7 +1387,9 @@ class PrintRule(PolicyRuleProcessor):
             tag_code = srv.get_code()
             if not tag_code:
                 self.compiler.error(
-                    rule, f'Tag service "{srv.name}" carries no tag to match on'
+                    rule,
+                    f'Tag service "{srv.name}" carries no tag to match on'
+                    '. The rule is not written for this service',
                 )
                 return None
             if not is_valid_packet_mark(tag_code):
@@ -1390,7 +1410,9 @@ class PrintRule(PolicyRuleProcessor):
             uid = srv.userid or ''
             if not uid:
                 self.compiler.error(
-                    rule, f'User service "{srv.name}" names no user to match on'
+                    rule,
+                    f'User service "{srv.name}" names no user to match on'
+                    '. The rule is not written for this service',
                 )
                 return None
             if not is_valid_user_id(uid):

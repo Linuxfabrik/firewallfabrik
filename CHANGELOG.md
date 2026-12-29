@@ -7,7 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-tbd
+### Changed
+
+Compiler (nftables):
+
+* a rule whose negated source or destination holds an object without an address is left out and reported, instead of being written without that object and matching it as well ([#167](https://github.com/Linuxfabrik/firewallfabrik/issues/167))
+
+### Fixed
+
+Compiler (iptables, nftables):
+
+* an error about a rule says what became of the rule: left out, written without the object, or without effect ([#167](https://github.com/Linuxfabrik/firewallfabrik/issues/167))
 
 
 ## [v3.8.1] - 2026-12-29

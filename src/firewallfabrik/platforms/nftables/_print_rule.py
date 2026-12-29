@@ -242,7 +242,7 @@ def tos_dscp_matches(compiler, rule, data: dict) -> list[str] | None:
                 rule,
                 f'IP service has an invalid DSCP value "{dscp}"; '
                 'use a DiffServ class (for example af41) or a numeric '
-                'code point',
+                'code point. The rule is not written for this service',
             )
             return None
         # nftables' dscp symbols (cs0, af11, be, ef, ...) are lowercase and
@@ -998,6 +998,10 @@ def tcp_flags_match_nft(srv, negated: bool = False, fw=None) -> str:
 _LAST_SIGNED_32BIT_SECOND = 2147483647
 
 
+#: The words a message uses when it has already said the rule is gone.
+_SAYS_LEFT_OUT = 'left out'
+
+
 class PrintRule_nft(PolicyRuleProcessor):
     """Generates nftables rule statements from compiled policy rules.
 
@@ -1555,8 +1559,10 @@ class PrintRule_nft(PolicyRuleProcessor):
         macs = []
         addrs = []
         pairs = []
-        # Why each object that rendered to nothing did, in its own words.
+        # Why each object that rendered to nothing did, in its own words,
+        # and the names of those that have no address to render.
         reasons: list[str] = []
+        silent: list[str] = []
         for obj in objects:
             if isinstance(obj, CombinedAddress) and obj.has_phys_address():
                 addr = self._print_addr(obj.address, rule, reasons)
@@ -1567,23 +1573,53 @@ class PrintRule_nft(PolicyRuleProcessor):
             if mac:
                 macs.append(mac)
                 continue
+            said = len(reasons)
             addr = self._print_addr(obj, rule, reasons)
             if addr:
                 addrs.append(addr)
+            elif len(reasons) == said:
+                # An object with no address is the one empty answer
+                # `_print_addr` gives without a sentence of its own.
+                silent.append(getattr(obj, 'name', '') or str(obj))
         parts = []
         if pairs:
             parts.append(self._pair_clause(keyword, direction, pairs, neg))
         if macs:
             parts.append(self._match_clause(f'ether {direction}', macs, neg))
         parts.extend(self._address_clauses(rule, keyword, addrs, neg, reasons))
-        if not parts:
-            if not reasons:
-                # Nothing rendered and no object said why, which leaves the
-                # element itself to say it: an object that carries no
-                # address at all is the one silent answer `_print_addr`
-                # gives.
-                what = 'source' if direction == 'saddr' else 'destination'
-                self.compiler.error(rule, f'Could not resolve any {what} addresses')
+        # What becomes of the rule is known only here, so the sentences the
+        # objects gave are reported here, each with its ending.  A positive
+        # element that lost an object still matches the others and the rule
+        # is written narrower.  A negated one would match the lost object
+        # as well - "not A, not B" without B lets B through - so that rule
+        # goes, as does one with nothing left to match on.
+        dropped = (
+            not parts
+            or bool(neg and (reasons or silent))
+            or any(_SAYS_LEFT_OUT in reason for reason in reasons)
+        )
+        ending = (
+            '; the rule is left out' if dropped else '; the rule is written without it'
+        )
+        for reason in reasons:
+            if _SAYS_LEFT_OUT in reason:
+                self.compiler.error(rule, reason)
+            else:
+                self.compiler.error(rule, f'{reason}{ending}')
+        if not parts and not reasons:
+            # Nothing rendered and no object said why, which leaves the
+            # element itself to say it.
+            what = 'source' if direction == 'saddr' else 'destination'
+            self.compiler.error(rule, f'Could not resolve any {what} addresses{ending}')
+        elif silent:
+            names = ', '.join(f'"{name}"' for name in silent)
+            if dropped:
+                self.compiler.error(rule, f'{names} has no address{ending}')
+            else:
+                # Not a limit of the compiler: the object carries no
+                # address, and Firewall Builder leaves it out the same way.
+                self.compiler.warning(rule, f'{names} has no address{ending}')
+        if dropped:
             return None
         return ' '.join(parts)
 
@@ -1653,15 +1689,15 @@ class PrintRule_nft(PolicyRuleProcessor):
     ) -> None:
         """Report why one object of an address element rendered to nothing.
 
-        The sentence is recorded for the caller as well, so an element that
-        rendered to nothing altogether can tell "every object said why"
-        from "an object answered nothing and said nothing" and add its own
-        sentence only in the second case.  Two errors about one rule, the
-        first of them the specific one, bury the report the administrator
-        reads.
+        The sentence is handed to the caller, which reports it once it
+        knows what becomes of the rule: left out, or written without the
+        object (`_print_addr_match`).  A message that names a fault and not
+        the fate of the rule leaves the administrator guessing whether a
+        Deny rule is in the script.
         """
-        self.compiler.error(rule, message)
-        if reasons is not None:
+        if reasons is None:
+            self.compiler.error(rule, message)
+        else:
             reasons.append(message)
 
     def _print_addr(self, obj, rule: CompRule, reasons: list[str] | None = None) -> str:
@@ -1910,7 +1946,8 @@ class PrintRule_nft(PolicyRuleProcessor):
                         rule,
                         f'IP service matching the "{name}" IP option is not '
                         'supported by nftables, which can only match the '
-                        'lsrr, ssrr, rr and router-alert options',
+                        'lsrr, ssrr, rr and router-alert options'
+                        '. The rule is not written for this service',
                     )
                     unrenderable = True
                 for name in opt_too_new:
@@ -1954,7 +1991,8 @@ class PrintRule_nft(PolicyRuleProcessor):
                     rule,
                     f'Negating the custom service "{srv.name}" is not '
                     'supported by the nftables compiler; add a rule with '
-                    'the inverse match instead',
+                    'the inverse match instead'
+                    '. The rule is not written for this service',
                 )
                 return None
             return code
@@ -1962,7 +2000,9 @@ class PrintRule_nft(PolicyRuleProcessor):
             tag_code = srv.get_code()
             if not tag_code:
                 self.compiler.error(
-                    rule, f'Tag service "{srv.name}" carries no tag to match on'
+                    rule,
+                    f'Tag service "{srv.name}" carries no tag to match on'
+                    '. The rule is not written for this service',
                 )
                 return None
             if not is_valid_packet_mark(tag_code):
@@ -1979,7 +2019,9 @@ class PrintRule_nft(PolicyRuleProcessor):
             uid = srv.userid or ''
             if not uid:
                 self.compiler.error(
-                    rule, f'User service "{srv.name}" names no user to match on'
+                    rule,
+                    f'User service "{srv.name}" names no user to match on'
+                    '. The rule is not written for this service',
                 )
                 return None
             if not is_valid_user_id(uid):
@@ -1995,7 +2037,8 @@ class PrintRule_nft(PolicyRuleProcessor):
 
         self.compiler.error(
             rule,
-            f'Service type {type(srv).__name__} not yet supported by nftables compiler',
+            f'Service type {type(srv).__name__} not yet supported by nftables compiler'
+            '. The rule is not written for this service',
         )
         return None
 
@@ -2991,7 +3034,7 @@ class PrintRule_nft(PolicyRuleProcessor):
                 self.compiler.error(
                     rule,
                     'The time is negated but covers the whole week, so the '
-                    'rule can never match',
+                    'rule can never match. The rule is left out',
                 )
                 return None
             return ''
@@ -3046,7 +3089,7 @@ class PrintRule_nft(PolicyRuleProcessor):
                 self.compiler.error(
                     rule,
                     'The time is negated but covers the whole week, so the '
-                    'rule can never match',
+                    'rule can never match. The rule is left out',
                 )
                 return None
             self.compiler.error(

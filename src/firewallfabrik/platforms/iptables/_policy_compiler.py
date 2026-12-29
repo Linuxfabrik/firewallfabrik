@@ -3455,7 +3455,9 @@ class DecideOnTarget(PolicyRuleProcessor):
             branch_name = rule.get_option('branch_name', '')
             if not branch_name:
                 self.compiler.error(
-                    rule, 'Branching rule refers to a rule set that does not exist'
+                    rule,
+                    'Branching rule refers to a rule set that does not exist'
+                    '; the rule is written without a target and has no effect',
                 )
                 return True
             rule.ipt_target = branch_name

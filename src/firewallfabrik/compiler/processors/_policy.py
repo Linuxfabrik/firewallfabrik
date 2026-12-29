@@ -742,7 +742,13 @@ class AddressRangesInRE(PolicyRuleProcessor):
 
         new_elements: list = []
         for obj in elements:
-            networks = self._to_networks(obj, rule)
+            try:
+                networks = self._to_networks(obj, rule)
+            except ValueError:
+                # Reported by `_to_networks`.  No network covers such a
+                # range and the printer has nothing to write for it, so
+                # the rule ends here.
+                return True
             if networks is None:
                 new_elements.append(obj)
             else:
@@ -753,7 +759,11 @@ class AddressRangesInRE(PolicyRuleProcessor):
         return True
 
     def _to_networks(self, obj, rule) -> list | None:
-        """Return the networks covering *obj*, or None if it is not a range."""
+        """Return the networks covering *obj*, or None if it is not a range.
+
+        Raises ValueError, after reporting it, for a range no network can
+        cover.
+        """
         if not isinstance(obj, AddressRange):
             return None
         start, end = obj.get_start_address(), obj.get_end_address()
@@ -769,9 +779,9 @@ class AddressRangesInRE(PolicyRuleProcessor):
             self.compiler.error(
                 rule,
                 f'Address range "{obj.name}" does not name two addresses of '
-                'the same family',
+                'the same family. The rule is left out',
             )
-            return None
+            raise ValueError(obj.name) from None
 
         networks = []
         for index, block in enumerate(blocks):

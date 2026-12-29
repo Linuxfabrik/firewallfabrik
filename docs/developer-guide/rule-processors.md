@@ -506,6 +506,15 @@ rule elements. These are defined in the Compiler and PolicyCompiler headers:
 
 ### Common implementation patterns
 
+**An error about a rule says what became of the rule.** `self.compiler.error(rule, message)` ends in the fate of the rule, because a message that only names the fault leaves the administrator guessing whether a Deny rule is in the script ([#167](https://github.com/Linuxfabrik/firewallfabrik/issues/167)):
+
+- `the rule is left out`: nothing of it is written.
+- `the rule is not written for this address` / `for this service`: the printer sees one object per element, so only the copy for that object goes and the copies for the other objects of the rule are written.
+- `the rule is written without it`: an nftables address element lost one object and still matches the others. This is only said for a positive element; a negated one would match the lost object as well, so that rule is left out.
+- `the rule has no effect`: the rule is written but does nothing, such as the RETURN rule of an iptables negation chain that lost its match.
+
+An ending that depends on the rule is computed (`_fate_without_address`, `_print_addr_match`). `tests/test_rule_errors_say_what_became_of_the_rule.py` reads the source and fails on a rule-level error without one.
+
 These patterns recur throughout the processor implementations:
 
 #### Pattern 1: Safe iteration with deferred modification

@@ -326,9 +326,28 @@ class NATPrintRule_nft(NATRuleProcessor):
                 )
             else:
                 self.compiler.error(
-                    rule, f'Could not resolve any original {what} addresses'
+                    rule,
+                    f'Could not resolve any original {what} addresses; the '
+                    'rule is left out',
                 )
             return None
+        if gave_nothing:
+            # Some objects rendered and some did not.  A positive element
+            # still translates for the others, so the rule is written
+            # narrower.  A negated one would translate for the lost object
+            # as well - "not A, not B" without B lets B through - so that
+            # rule goes.
+            names = ', '.join(f'"{name}"' for name in gave_nothing)
+            if negated:
+                self.compiler.error(
+                    rule,
+                    f'{names} could not be written into the negated element, '
+                    'which would then match it as well; the rule is left out',
+                )
+                return None
+            self.compiler.warning(
+                rule, f'{names} has no address; the rule is written without it'
+            )
         return parts
 
     def _print_rule_label(self, rule: CompRule, chain: str) -> str:
@@ -423,6 +442,10 @@ class NATPrintRule_nft(NATRuleProcessor):
         prefix covering it.  The caller clears it when a ``:port`` part
         follows; see the address range branch below.
         """
+        # A translation target is one object, so a target that cannot be
+        # written costs the rule.  A match is made of several, and
+        # `_print_addr_match` says what becomes of the rule.
+        fate = '' if for_match else '. The rule is left out'
         if for_match and is_run_time_address_table(obj):
             # The addresses live in a file on the firewall, so the rule
             # points at a named set and the script fills that set in at
@@ -507,7 +530,7 @@ class NATPrintRule_nft(NATRuleProcessor):
                     f'rule is left out',
                 )
                 return ''
-            self.compiler.error(rule, f'Interface "{obj.name}" has no addresses')
+            self.compiler.error(rule, f'Interface "{obj.name}" has no addresses{fate}')
             return ''
 
         if isinstance(obj, Host):
@@ -521,7 +544,7 @@ class NATPrintRule_nft(NATRuleProcessor):
             addr = self._select_af_address(host_addrs)
             if addr is not None:
                 return addr.get_address()
-            self.compiler.error(rule, f'Host "{obj.name}" has no addresses')
+            self.compiler.error(rule, f'Host "{obj.name}" has no addresses{fate}')
             return ''
 
         if isinstance(obj, DNSName):
@@ -540,14 +563,14 @@ class NATPrintRule_nft(NATRuleProcessor):
                 f'DNS name "{obj.name}" cannot be a NAT translation target: '
                 'nftables resolves it while loading the ruleset and refuses '
                 'the whole ruleset when it has more than one address; use an '
-                'address object instead',
+                'address object instead. The rule is left out',
             )
             return ''
 
         if not isinstance(obj, Address):
             self.compiler.error(
                 rule,
-                f'Cannot resolve address for object type {type(obj).__name__}',
+                f'Cannot resolve address for object type {type(obj).__name__}{fate}',
             )
             return ''
 
@@ -665,7 +688,8 @@ class NATPrintRule_nft(NATRuleProcessor):
                         rule,
                         f'IP service matching the "{name}" IP option is not '
                         'supported by nftables, which can only match the '
-                        'lsrr, ssrr, rr and router-alert options',
+                        'lsrr, ssrr, rr and router-alert options'
+                        '. The rule is not written for this service',
                     )
                     return None
                 for name in opt_too_new:
@@ -713,7 +737,8 @@ class NATPrintRule_nft(NATRuleProcessor):
                     rule,
                     f'Negating the custom service "{srv.name}" is not '
                     'supported by the nftables compiler; add a rule with '
-                    'the inverse match instead',
+                    'the inverse match instead'
+                    '. The rule is not written for this service',
                 )
                 return None
             return code
@@ -721,7 +746,9 @@ class NATPrintRule_nft(NATRuleProcessor):
             tag_code = srv.get_code()
             if not tag_code:
                 self.compiler.error(
-                    rule, f'Tag service "{srv.name}" carries no tag to match on'
+                    rule,
+                    f'Tag service "{srv.name}" carries no tag to match on'
+                    '. The rule is not written for this service',
                 )
                 return None
             if not is_valid_packet_mark(tag_code):
@@ -738,7 +765,9 @@ class NATPrintRule_nft(NATRuleProcessor):
             uid = srv.userid or ''
             if not uid:
                 self.compiler.error(
-                    rule, f'User service "{srv.name}" names no user to match on'
+                    rule,
+                    f'User service "{srv.name}" names no user to match on'
+                    '. The rule is not written for this service',
                 )
                 return None
             if not is_valid_user_id(uid):
@@ -754,7 +783,8 @@ class NATPrintRule_nft(NATRuleProcessor):
             self.compiler.error(
                 rule,
                 f'Service type {type(srv).__name__} not yet'
-                f' supported by nftables compiler',
+                f' supported by nftables compiler'
+                '. The rule is not written for this service',
             )
             return None
 
@@ -969,7 +999,9 @@ class NATPrintRule_nft(NATRuleProcessor):
             # NAT rule behind it unreachable.
             if rule.ipt_target:
                 return f'jump {rule.ipt_target}'
-            self.compiler.error(rule, 'NAT branching rule has no branch chain')
+            self.compiler.error(
+                rule, 'NAT branching rule has no branch chain. The rule is left out'
+            )
             return ''
 
         # NETMAP (SNetnat/DNetnat) and REDIRECT take no flags.
@@ -1020,7 +1052,9 @@ class NATPrintRule_nft(NATRuleProcessor):
                 # The rule translates the source port only; the address is
                 # left alone, which is `--to-source :port` on iptables.
                 return f'snat to :{ports}{flags}'
-            self.compiler.error(rule, 'SNAT rule has no translated source address')
+            self.compiler.error(
+                rule, 'SNAT rule has no translated source address. The rule is left out'
+            )
             return ''
 
         if rt == NATRuleType.DNAT:
@@ -1051,7 +1085,10 @@ class NATPrintRule_nft(NATRuleProcessor):
                 # The rule translates the destination port only; the address
                 # is left alone, which is `--to-destination :port` on iptables.
                 return f'dnat to :{ports}{flags}'
-            self.compiler.error(rule, 'DNAT rule has no translated destination address')
+            self.compiler.error(
+                rule,
+                'DNAT rule has no translated destination address. The rule is left out',
+            )
             return ''
 
         if rt == NATRuleType.Redirect:
@@ -1068,7 +1105,8 @@ class NATPrintRule_nft(NATRuleProcessor):
         if rt == NATRuleType.SDNAT:
             self.compiler.error(
                 rule,
-                'Simultaneous SNAT+DNAT (SDNAT) not yet supported by nftables compiler',
+                'Simultaneous SNAT+DNAT (SDNAT) not yet supported by nftables compiler'
+                '. The rule is left out',
             )
             return ''
 
@@ -1107,7 +1145,9 @@ class NATPrintRule_nft(NATRuleProcessor):
                 return ''
             side = 'source' if verb == 'snat' else 'destination'
             self.compiler.error(
-                rule, f'Network translation rule has no translated {side} network'
+                rule,
+                f'Network translation rule has no translated {side} network'
+                '. The rule is left out',
             )
             return ''
         return f'{verb} prefix to {addr}'
@@ -1125,7 +1165,10 @@ class NATPrintRule_nft(NATRuleProcessor):
         """
         backends: list[str] = rule.get_option('nft_lb_backends', [])
         if not backends:
-            self.compiler.error(rule, 'Load balancing rule has no backend addresses')
+            self.compiler.error(
+                rule,
+                'Load balancing rule has no backend addresses. The rule is left out',
+            )
             return ''
 
         count = len(backends)

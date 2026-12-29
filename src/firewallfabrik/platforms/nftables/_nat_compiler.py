@@ -1312,7 +1312,8 @@ class SplitNATBranchRule(NATRuleProcessor):
             self.compiler.error(
                 rule,
                 f'The NAT rule set "{branch_name}" this rule branches into '
-                'installs no rule, so there is nothing to jump to',
+                'installs no rule, so there is nothing to jump to'
+                '. The rule is left out',
             )
             return True
 
@@ -1715,10 +1716,14 @@ class DecideOnChain(NATRuleProcessor):
         else:
             no_chain_types = {NATRuleType.NONAT, NATRuleType.Return, NATRuleType.SDNAT}
             if rule.nat_rule_type not in no_chain_types:
+                # The printer would put a rule without a chain into
+                # postrouting, whatever it translates; it ends here.
                 self.compiler.error(
                     rule,
-                    f'No chain assignment for NAT rule type: {rule.nat_rule_type}',
+                    f'No chain assignment for NAT rule type: {rule.nat_rule_type}'
+                    '. The rule is left out',
                 )
+                self.tmp_queue.remove(rule)
 
         return True
 

@@ -358,7 +358,8 @@ class NATPrintRule(NATRuleProcessor):
                 # source address, not the one the rule names.
                 self.compiler.error(
                     rule,
-                    f'Could not resolve an original source address for "{osrc.name}"',
+                    f'Could not resolve an original source address for '
+                    f'"{osrc.name}"{self._fate_without_address(rule)}',
                 )
                 if rule.ipt_target != 'RETURN':
                     return ''
@@ -429,7 +430,7 @@ class NATPrintRule(NATRuleProcessor):
                 self.compiler.error(
                     rule,
                     f'Could not resolve an original destination address for '
-                    f'"{odst.name}"',
+                    f'"{odst.name}"{self._fate_without_address(rule)}',
                 )
                 # A RETURN rule that lost its match sends the whole helper
                 # chain back to its caller, so the rule does nothing; drop it
@@ -603,7 +604,10 @@ class NATPrintRule(NATRuleProcessor):
             else:
                 # `--to-source` without an argument is refused by iptables and
                 # stops the activation script, so report the rule instead.
-                self.compiler.error(rule, 'SNAT rule has no translated source address')
+                self.compiler.error(
+                    rule,
+                    'SNAT rule has no translated source address. The rule is left out',
+                )
                 return None
             parts.extend(self._print_nat_placement(rule))
             return ' '.join(parts)
@@ -624,7 +628,9 @@ class NATPrintRule(NATRuleProcessor):
                 parts.append(addr_part)
             else:
                 self.compiler.error(
-                    rule, 'DNAT rule has no translated destination address'
+                    rule,
+                    'DNAT rule has no translated destination address'
+                    '. The rule is left out',
                 )
                 return None
             parts.extend(self._print_nat_placement(rule))
@@ -641,7 +647,9 @@ class NATPrintRule(NATRuleProcessor):
                 return f'--to {addr_part}'
             side = 'source' if rt == NATRuleType.SNetnat else 'destination'
             self.compiler.error(
-                rule, f'Network translation rule has no translated {side} network'
+                rule,
+                f'Network translation rule has no translated {side} network'
+                '. The rule is left out',
             )
             return None
 
@@ -1038,7 +1046,9 @@ class NATPrintRule(NATRuleProcessor):
             tag_code = srv.get_code()
             if not tag_code:
                 self.compiler.error(
-                    rule, f'Tag service "{srv.name}" carries no tag to match on'
+                    rule,
+                    f'Tag service "{srv.name}" carries no tag to match on'
+                    '. The rule is not written for this service',
                 )
                 return None
             if not is_valid_packet_mark(tag_code):
@@ -1056,7 +1066,9 @@ class NATPrintRule(NATRuleProcessor):
             uid = srv.userid or ''
             if not uid:
                 self.compiler.error(
-                    rule, f'User service "{srv.name}" names no user to match on'
+                    rule,
+                    f'User service "{srv.name}" names no user to match on'
+                    '. The rule is not written for this service',
                 )
                 return None
             if not is_valid_user_id(uid):
@@ -1271,6 +1283,19 @@ class NATPrintRule(NATRuleProcessor):
             'address"; use an address object instead. The rule is left out',
         )
         return True
+
+    @staticmethod
+    def _fate_without_address(rule: CompRule) -> str:
+        """How a message about an address that cannot be written ends.
+
+        A rule reaches the printer with one object per element, so what is
+        left out is the copy of the rule for this object.  The RETURN rule
+        of a negation chain stays, without its match, and the rule it
+        belongs to then translates nothing.
+        """
+        if rule.ipt_target == 'RETURN':
+            return '; the rule has no effect'
+        return '; the rule is not written for this address'
 
     def _print_addr(self, obj, print_mask=True, print_range=False) -> str:
         """Print an address object in iptables format."""
