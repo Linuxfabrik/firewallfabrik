@@ -183,6 +183,8 @@ The wait is a loop around `flock -n`, one try per second, and not `flock -w 60`:
 
 The lock file is `/run/fwf.lock`: `/run` belongs to root, so the file cannot be a symlink someone planted, and it is a tmpfs, so a lock never outlives a reboot. `FWF_LOCK_FILE` overrides it, which is what `tests/test_script_lock.py` uses in a network namespace. `reload` runs `$0 start` and exports `FWF_LOCKED`, so the child does not wait for the lock its parent holds. Without `flock` or without a writable lock file the script runs unlocked rather than not at all; Firewall Builder has no lock.
 
+The shell that takes the lock does not do the work. It runs the script once more with descriptor 9 closed (`/bin/sh "$0" "$@" 9>&-`), waits for it and passes its exit status on, so the lock lasts exactly as long as the work. Otherwise every program the script calls inherits the descriptor, and with SELinux enforcing each `iptables`, `ip` and `nft` call is denied it on entering its own domain: an AVC `denied { append }` on the lock file per call, more than a hundred per start of an iptables script ([#193](https://github.com/Linuxfabrik/firewallfabrik/issues/193)). A shell cannot mark a descriptor close-on-exec, and `flock --close` is missing in busybox. If the waiting shell alone is killed, the run finishes without the lock.
+
 
 ## Connection Tracking Helpers Are Assigned by the Rule
 

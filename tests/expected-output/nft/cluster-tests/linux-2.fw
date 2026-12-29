@@ -460,6 +460,13 @@ status_action() {
 # rather than not at all.  "reload" runs "$0 start", which finds the lock
 # already held (FWF_LOCKED) instead of waiting for itself.
 #
+# The shell that holds the lock does none of the work: it runs the script
+# once more without the descriptor and waits for it.  Every program the
+# script calls would inherit the descriptor otherwise, and with SELinux
+# enforcing each of them is denied it when it enters its own domain
+# (iptables_t, ifconfig_t): one AVC "denied { append }" on the lock file
+# per iptables, ip and nft call.  Verified on Rocky 8, 9 and 10.
+#
 # The wait is a loop around "flock -n" and not "flock -w 60": the flock of
 # busybox, which OpenWrt puts first in the PATH, has no -w and answers it
 # with the same status 1 a held lock gets, so the script gave up on a lock
@@ -483,6 +490,8 @@ fwf_lock() {
     done
     FWF_LOCKED=1
     export FWF_LOCKED
+    /bin/sh "$0" "$@" 9>&-
+    exit $?
 }
 
 # "try" activates the policy and puts back the ruleset that was running
@@ -619,7 +628,7 @@ test -z "$cmd" && {
 
 case "$cmd" in
     status|test_interfaces|test_address_table) ;;
-    *) fwf_lock ;;
+    *) fwf_lock "$@" ;;
 esac
 
 case "$cmd" in

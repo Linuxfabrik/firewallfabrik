@@ -7,7 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-tbd
+### Fixed
+
+Compiler (iptables, nftables):
+
+* starting the firewall with SELinux enforcing no longer logs an AVC denial on `/run/fwf.lock` for every `iptables`, `ip` and `nft` call ([#193](https://github.com/Linuxfabrik/firewallfabrik/issues/193))
 
 
 ## [v3.8.0] - 2026-12-28

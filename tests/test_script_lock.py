@@ -14,7 +14,8 @@
 
 Every command that changes the firewall takes a lock (flock) and waits
 for it; the commands that only look do not.  "reload" runs "$0 start",
-which must not wait for the lock its own parent holds.
+which must not wait for the lock its own parent holds.  The programs the
+script calls do not get the descriptor of the lock (#193).
 """
 
 import shutil
@@ -132,3 +133,45 @@ def test_the_flock_of_busybox_takes_the_lock_too(tmp_path, platform):
     status, took, said = _run(tmp_path, script, 'stop', hold=True, busybox=True)
     assert status == 0, said
     assert took >= WAITED, f'stop did not wait for the lock ({took:.1f}s)'
+
+
+@pytest.mark.skipif(shutil.which('logger') is None, reason='needs logger')
+@pytest.mark.parametrize('platform', PLATFORMS)
+def test_the_programs_the_script_calls_do_not_inherit_the_lock(tmp_path, platform):
+    """With SELinux enforcing, every inherited descriptor is an AVC denial (#193).
+
+    "logger" is replaced by a wrapper that notes whether it was handed
+    descriptor 9 and whether the lock is held while it runs.
+    """
+    script = _script(tmp_path, platform)
+    lock = tmp_path / 'fwf.lock'
+    seen = tmp_path / 'seen.txt'
+    real = shutil.which('logger')
+    wrapper = tmp_path / 'logger'
+    wrapper.write_text(
+        '#!/bin/sh\n'
+        f'if test -e /proc/$$/fd/9; then echo inherited >> {seen}; fi\n'
+        f'if flock -n {lock} true; then echo free; else echo held; fi >> {seen}\n'
+        f'exec {tmp_path}/logger.real "$@"\n'
+    )
+    wrapper.chmod(0o755)
+    harness = f"""
+        cp {real} {tmp_path}/logger.real || exit 99
+        mount --bind {wrapper} {real} || exit 99
+        export FWF_LOCK_FILE={lock}
+        sh {script} start > {tmp_path}/said.txt 2>&1
+        echo $? > {tmp_path}/status.txt
+    """
+    subprocess.run(  # nosec B603 B607
+        ['unshare', '-rnm', 'sh', '-c', harness],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=120,
+    )
+    said = (tmp_path / 'said.txt').read_text()
+    assert int((tmp_path / 'status.txt').read_text()) == 0, said
+    calls = seen.read_text().split()
+    assert calls, 'the script did not call logger'
+    assert 'inherited' not in calls, 'a program got the descriptor of the lock'
+    assert 'free' not in calls, 'the lock was not held while the script worked'
