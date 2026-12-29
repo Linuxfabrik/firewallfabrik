@@ -217,6 +217,27 @@ clear_addresses_except_known_interfaces() {
          done
 }
 
+# Hand nft the ruleset on standard input: "... | fwf_nft [--check]".
+#
+# nft before 1.0.2 opens /dev/stdin by name instead of reading the
+# descriptor it was given.  With SELinux enforcing, nft started from a
+# service runs in its own domain (iptables_t), which may read a pipe it
+# inherits but not open one: "Could not open file "/dev/stdin": Permission
+# denied", and nothing is loaded.  Where an empty ruleset does not get
+# through the pipe, the ruleset goes through a here-document, which bash
+# keeps in a file nft may open.  Verified with nftables 0.9.3 on Rocky 8.3
+# (bash 4.4), nftables 1.0.9 on Rocky 9.4 and nftables 1.1.1 on Rocky 10.0.
+fwf_nft() {
+    if echo | $NFT --check -f /dev/stdin >/dev/null 2>&1; then
+        $NFT "$@" -f /dev/stdin
+        return $?
+    fi
+    fwf_nft_input=$(cat)
+    $NFT "$@" -f /dev/stdin <<EOF
+$fwf_nft_input
+EOF
+}
+
 # Every binary the script calls is looked for before it touches the
 # firewall, the way the iptables side has done it since fwbuilder wrote
 # `check_utilities`.  `command -v` and not `[ -x ]`: the tool paths may be
@@ -270,9 +291,9 @@ run_epilog_and_exit() {
 add_set_elements() {
     if [ "$5" = replace ]; then
         printf 'flush set %s %s %s\nadd element %s %s %s { %s }\n' \
-            "$1" "$2" "$3" "$1" "$2" "$3" "$4" | $NFT -f -
+            "$1" "$2" "$3" "$1" "$2" "$3" "$4" | fwf_nft
     else
-        printf 'add element %s %s %s { %s }\n' "$1" "$2" "$3" "$4" | $NFT -f -
+        printf 'add element %s %s %s { %s }\n' "$1" "$2" "$3" "$4" | fwf_nft
     fi
 }
 
@@ -648,7 +669,7 @@ NFT_RULES
 # ruleset is still in place, is what keeps a rejected ruleset from turning
 # into a firewall with no rules at all: the check touches nothing.
 check_ruleset() {
-    nft_ruleset | $NFT --check -f /dev/stdin
+    nft_ruleset | fwf_nft --check
 }
 
 # The two halves the rollback timer needs from this packet filter (see
@@ -657,21 +678,29 @@ check_ruleset() {
 # checked that way before anything is changed: a listing nft cannot load
 # again - one with rules of iptables-nft, say - would leave the timer
 # nothing to put back.
+#
+# The shell writes the file, not nft: with SELinux enforcing, nft started
+# from a service runs in its own domain (iptables_t), which may not write
+# to a file in /run, and the kernel hands it /dev/null in place of a
+# descriptor it may not use.  "nft list ruleset >file" then answers 0 and
+# leaves the file empty, and the rollback empties the firewall.  Verified
+# with nftables 1.0.9 on Rocky 9.4 and nftables 1.1.1 on Rocky 10.0.
 fwf_timer_save() {
     check_tools
-    $NFT list ruleset >"$1/nft" || return 1
-    { echo 'flush ruleset'; cat "$1/nft"; } | $NFT --check -f /dev/stdin
+    fwf_saved=$($NFT list ruleset) || return 1
+    printf '%s\n' "$fwf_saved" >"$1/nft" || return 1
+    { echo 'flush ruleset'; cat "$1/nft"; } | fwf_nft --check
 }
 
 fwf_timer_restore() {
-    { echo 'flush ruleset'; cat "$1/nft"; } | $NFT -f /dev/stdin
+    { echo 'flush ruleset'; cat "$1/nft"; } | fwf_nft
 }
 
 script_body() {
     # Without the "|| return 1" the function answers with the status of
     # the last set it filled, and a set that is empty on purpose answers
     # 0 - so a ruleset the kernel refused would be reported as installed.
-    nft_ruleset | $NFT -f /dev/stdin || return 1
+    nft_ruleset | fwf_nft || return 1
     load_address_tables
 }
 
@@ -723,7 +752,7 @@ remove_other_tables() {
             printf '%s\n' "$FWF_OWN_TABLES" | grep -qxF "$line" && continue
             printf 'delete %s\n' "$line"
         done |
-        $NFT -f - 2>/dev/null
+        fwf_nft 2>/dev/null
     flush_legacy_iptables
     return 0
 }

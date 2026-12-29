@@ -186,6 +186,16 @@ The lock file is `/run/fwf.lock`: `/run` belongs to root, so the file cannot be 
 The shell that takes the lock does not do the work. It runs the script once more with descriptor 9 closed (`/bin/sh "$0" "$@" 9>&-`), waits for it and passes its exit status on, so the lock lasts exactly as long as the work. Otherwise every program the script calls inherits the descriptor, and with SELinux enforcing each `iptables`, `ip` and `nft` call is denied it on entering its own domain: an AVC `denied { append }` on the lock file per call, more than a hundred per start of an iptables script ([#193](https://github.com/Linuxfabrik/firewallfabrik/issues/193)). A shell cannot mark a descriptor close-on-exec, and `flock --close` is missing in busybox. If the waiting shell alone is killed, the run finishes without the lock.
 
 
+## The Script Under SELinux
+
+Started from a systemd service with SELinux enforcing, `iptables`, `ip` and `nft` leave the domain of the script for their own (`iptables_t`, `ifconfig_t`), and what the script hands them is checked against that domain. A descriptor the domain may not use is replaced by `/dev/null` (`flush_unauthorized_files` in `security/selinux/hooks.c`), so the program does not fail, it reads nothing or writes nowhere. Three rules follow for both script templates:
+
+- A program gets no descriptor it does not need. The lock is held by a shell that does none of the work, see [One Run of the Script at a Time](#one-run-of-the-script-at-a-time).
+- A program never reads or writes a file through a redirect. `nft list ruleset >"$1/nft"` answered 0 under `/run` and left the file empty, and the rollback timer then emptied the firewall. The shell takes the output through a command substitution or a pipe and writes the file itself; `tests/test_rollback_timer.py` checks both generated scripts for such a redirect.
+- nft gets its ruleset through `fwf_nft`. nft before 1.0.2 opens `/dev/stdin` by name, and the domain may read a pipe it inherits but not open one, so the load failed with `Could not open file "/dev/stdin": Permission denied` (RHEL 8.8 and older). `fwf_nft` sends an empty ruleset through the pipe first and, where that fails, hands the ruleset over in a here-document, which bash keeps in a file the domain may open. A file under `/run`, `/tmp` or `/dev/shm` does not work as an argument to `nft -f` on every release.
+
+Measured with the scripts run by `systemd-run` on Rocky Linux 8.3 (nftables 0.9.3, iptables 1.8.4), 9.4 (nftables 1.0.9, iptables 1.8.10) and 10.0 (nftables 1.1.1, iptables 1.8.11). A script started from an SSH session runs unconfined and saw none of this, which is why the installer never did.
+
 ## Connection Tracking Helpers Are Assigned by the Rule
 
 Since Linux 4.7 the kernel attaches no connection tracking helper to a connection on its own (netfilter commit 3bb398d925ec), and since 6.0 there is no switch left to turn that back on (b118509076b3). Firewall Builder predates that and has no way to assign one, so FTP through a default-drop firewall stopped working when the kernels changed underneath it.

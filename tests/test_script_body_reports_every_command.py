@@ -66,7 +66,7 @@ def test_the_two_variables_hold_the_tool_path_again_afterwards():
 def test_the_nftables_body_does_not_let_a_filled_set_hide_a_refused_ruleset():
     body = _function(_NFT_WITH_SETS.read_text(), 'script_body')
 
-    assert '$NFT -f /dev/stdin || return 1' in body
+    assert 'nft_ruleset | fwf_nft || return 1' in body
     assert 'load_address_tables' in body
 
 

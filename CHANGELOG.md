@@ -13,6 +13,11 @@ Compiler (iptables, nftables):
 
 * starting the firewall with SELinux enforcing no longer logs an AVC denial on `/run/fwf.lock` for every `iptables`, `ip` and `nft` call ([#193](https://github.com/Linuxfabrik/firewallfabrik/issues/193))
 
+Compiler (nftables):
+
+* `try` saves the running ruleset when the script is started from a systemd service with SELinux enforcing; the rollback used to empty the firewall instead of putting the old ruleset back
+* the script loads its ruleset with nftables before 1.0.2 when started from a systemd service with SELinux enforcing (RHEL 8.8 and older)
+
 
 ## [v3.8.0] - 2026-12-28
 

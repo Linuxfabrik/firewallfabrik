@@ -24,6 +24,7 @@ tests refuse to run as root.
 """
 
 import os
+import re
 import shutil
 import subprocess  # nosec B404
 from pathlib import Path
@@ -203,3 +204,28 @@ def test_confirm_without_a_pending_activation_fails(tmp_path, platform):
     )
     assert 'CONFIRM-SUCCEEDED' not in said, said
     assert 'no activation is waiting for confirmation' in said, said
+
+
+@pytest.mark.parametrize('platform', ['ipt', 'nft'])
+def test_no_packet_filter_tool_reads_or_writes_a_file_by_redirect(tmp_path, platform):
+    """The shell writes the saved ruleset, not the tool.
+
+    With SELinux enforcing, a tool started from a service runs in its own
+    domain and is handed /dev/null in place of a file in /run it may not
+    use: "nft list ruleset >file" answered 0 and saved nothing, and the
+    rollback emptied the firewall.  A pipe or a command substitution is
+    inherited without that, and so is the file of a here-document.
+    """
+    tools = (
+        r'\$(?:NFT|IPTABLES|IP6TABLES|IPTABLES_SAVE|IP6TABLES_SAVE'
+        r'|IPTABLES_RESTORE|IP6TABLES_RESTORE|IPSET)\b'
+    )
+    redirect = re.compile(
+        tools + r'[^|#]*(?<![0-9&])(?:>>?|(?<!<)<(?!<))\s*"?(?!/dev/null)[$/\w]'
+    )
+    offending = [
+        line
+        for line in _script(tmp_path, platform).read_text().splitlines()
+        if not line.lstrip().startswith('#') and redirect.search(line)
+    ]
+    assert not offending, offending

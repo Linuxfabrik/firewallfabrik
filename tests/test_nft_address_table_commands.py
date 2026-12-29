@@ -41,7 +41,7 @@ FIXTURES = Path(__file__).parent / 'fixtures'
 
 _RULES_RE = re.compile(r"<<'NFT_RULES'\n(.*?)\nNFT_RULES", re.S)
 _FUNCTIONS_RE = re.compile(
-    r'^add_set_elements\(\) \{.*?^test_address_table\(\) \{.*?^\}$',
+    r'^fwf_nft\(\) \{.*?^test_address_table\(\) \{.*?^\}$',
     re.M | re.S,
 )
 

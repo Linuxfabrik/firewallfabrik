@@ -43,7 +43,7 @@ FIXTURES = Path(__file__).parent / 'fixtures'
 ADDRESS_COUNT = 20000
 
 _FUNCTIONS_RE = re.compile(
-    r'^add_set_elements\(\) \{.*?^load_address_table\(\) \{.*?^\}$',
+    r'^fwf_nft\(\) \{.*?^load_address_table\(\) \{.*?^\}$',
     re.M | re.S,
 )
 
