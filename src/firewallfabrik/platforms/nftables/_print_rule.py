@@ -79,6 +79,7 @@ from firewallfabrik.platforms.linux._conntrack_helpers import HELPERS
 from firewallfabrik.platforms.linux._netfilter import (
     ANY_INTERFACE,
     check_interface_name,
+    custom_action_needs_raw_table,
     custom_action_statement,
     custom_service_code,
     get_log_copy_range,
@@ -3372,6 +3373,14 @@ class PrintRule_nft(PolicyRuleProcessor):
                             'rule with a custom action has no statement to '
                             'run; the rule is left out',
                         )
+                    return None
+                if custom_action_needs_raw_table(custom_str):
+                    self.compiler.error(
+                        rule,
+                        f'the custom action "{custom_str}" would do nothing: '
+                        'connection tracking has seen the packet before any '
+                        'chain of this ruleset runs. The rule is left out',
+                    )
                     return None
                 return custom_str
             if target.startswith('.'):

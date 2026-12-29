@@ -192,3 +192,16 @@ def test_a_dual_stack_firewall_pinned_below_the_kernel_keeps_the_filter_chain(
     assert 'table inet fwf_mangle {' in script
     assert 'type filter hook output priority mangle;' in script
     assert 'type route hook output priority mangle;' not in script
+
+
+def test_the_filter_chain_that_cannot_reroute_is_reported(tmp_path):
+    """The rule loads and marks; that it steers nothing has to be said (#251)."""
+    script = _compile(tmp_path, version='0.9.1', dual_stack=True)
+
+    assert 'locally generated traffic is not routed again by the mark' in script
+
+
+def test_a_route_chain_is_not_reported(tmp_path):
+    script = _compile(tmp_path, dual_stack=True)
+
+    assert 'not routed again' not in script

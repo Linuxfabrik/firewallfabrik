@@ -11,10 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 Compiler (iptables, nftables):
 
+* a Custom action `-j NOTRACK`, `-j CT` or `notrack` is refused when compiling; iptables used to fail on it during activation, and nftables loaded it without any effect ([#251](https://github.com/Linuxfabrik/firewallfabrik/issues/251))
 * starting the firewall with SELinux enforcing no longer logs an AVC denial on `/run/fwf.lock` for every `iptables`, `ip` and `nft` call ([#193](https://github.com/Linuxfabrik/firewallfabrik/issues/193))
 
 Compiler (nftables):
 
+* a rule that marks locally generated traffic on a firewall with IPv4 and IPv6 set to nftables 0.9.0 or 0.9.1 is reported, because the mark does not change the route there ([#251](https://github.com/Linuxfabrik/firewallfabrik/issues/251))
 * `try` saves the running ruleset when the script is started from a systemd service with SELinux enforcing; the rollback used to empty the firewall instead of putting the old ruleset back
 * the script loads its ruleset with nftables before 1.0.2 when started from a systemd service with SELinux enforcing (RHEL 8.8 and older)
 

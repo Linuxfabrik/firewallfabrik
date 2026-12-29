@@ -1651,6 +1651,29 @@ def custom_action_statement(rule, platform: str) -> str:
     return ''
 
 
+def custom_action_needs_raw_table(custom_str: str) -> bool:
+    """Whether a Custom action only works before connection tracking.
+
+    `-j NOTRACK` and `-j CT` exist in the raw table alone (`.table = "raw"`
+    on every target of linux/net/netfilter/xt_CT.c), and a policy rule is
+    written to the filter or the mangle table.  iptables refuses the rule
+    there with "RULE_APPEND failed (Invalid argument)", but only when it
+    is loaded: `iptables-restore --test` lets it through.  nftables takes
+    `notrack` in any chain and it does nothing in one that runs after
+    connection tracking, which every chain of this compiler does (the
+    lowest priority it writes is mangle, -150, and conntrack sits at
+    -200).  Verified with iptables 1.8.11 and nftables 1.1.6 on Fedora 44.
+    """
+    tokens = (custom_str or '').split()
+    if custom_action_is_iptables_syntax(custom_str or ''):
+        return (
+            len(tokens) >= 2
+            and tokens[0] in ('-j', '--jump')
+            and tokens[1] in ('CT', 'NOTRACK')
+        )
+    return 'notrack' in tokens
+
+
 def custom_action_is_iptables_syntax(custom_str: str) -> bool:
     """Whether a Custom action's text is written as an iptables target.
 

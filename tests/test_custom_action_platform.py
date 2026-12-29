@@ -26,6 +26,7 @@ writes that one rather than leaving the rule out; the targets that have
 none are still reported.  See `test_custom_action_translation.py`.
 """
 
+import re
 import uuid
 from pathlib import Path
 
@@ -36,7 +37,10 @@ from firewallfabrik.compiler._comp_rule import CompRule
 from firewallfabrik.core import DatabaseManager
 from firewallfabrik.core.objects import Firewall, PolicyAction
 from firewallfabrik.platforms.iptables._compiler_driver import CompilerDriver_ipt
-from firewallfabrik.platforms.linux._netfilter import custom_action_statement
+from firewallfabrik.platforms.linux._netfilter import (
+    custom_action_needs_raw_table,
+    custom_action_statement,
+)
 from firewallfabrik.platforms.nftables._compiler_driver import CompilerDriver_nft
 
 IPT_STATEMENT = '-j TCPMSS --set-mss 1400'
@@ -235,3 +239,78 @@ def test_the_same_rule_is_reported_on_nftables_when_nothing_translates_it(tmp_pa
     assert not rules, rules
     assert 'no nftables statement' in script
     assert 'under "nftables" in the action panel' in script
+
+
+# -- targets that only work before connection tracking (#251) ---------------
+
+
+@pytest.mark.parametrize(
+    'statement',
+    [
+        '-j NOTRACK',
+        '-j CT --notrack',
+        '--jump CT --zone 1',
+        'notrack',
+        'tcp dport 80 notrack',
+    ],
+)
+def test_a_statement_for_the_raw_table_is_recognised(statement):
+    assert custom_action_needs_raw_table(statement)
+
+
+@pytest.mark.parametrize(
+    'statement',
+    ['', IPT_STATEMENT, NFT_STATEMENT, '-j CONNMARK --save-mark', 'ct mark set mark'],
+)
+def test_any_other_statement_is_not(statement):
+    assert not custom_action_needs_raw_table(statement)
+
+
+@pytest.mark.parametrize(
+    ('driver_class', 'platform', 'options', 'statement', 'reason'),
+    [
+        (
+            CompilerDriver_ipt,
+            'iptables',
+            {'custom_str': '-j NOTRACK'},
+            '-j NOTRACK',
+            'works in the raw table only',
+        ),
+        (
+            CompilerDriver_ipt,
+            'iptables',
+            {'custom_str_iptables': '-j CT --notrack'},
+            '-j CT --notrack',
+            'works in the raw table only',
+        ),
+        (
+            CompilerDriver_nft,
+            'nftables',
+            {'custom_str': '-j NOTRACK'},
+            'notrack',
+            'would do nothing',
+        ),
+        (
+            CompilerDriver_nft,
+            'nftables',
+            {'custom_str_nftables': 'notrack'},
+            'notrack',
+            'would do nothing',
+        ),
+    ],
+)
+def test_a_rule_that_needs_the_raw_table_is_reported_and_left_out(
+    tmp_path, driver_class, platform, options, statement, reason
+):
+    """iptables refuses it at activation and nftables runs it to no effect."""
+    script = _compile(tmp_path, driver_class, platform, **options)
+
+    rules = [
+        line
+        for line in script.splitlines()
+        if re.search(rf'(^|\s){re.escape(statement)}$', line)
+        and not line.lstrip().startswith('#')
+    ]
+    assert not rules, rules
+    assert reason in script
+    assert 'The rule is left out' in script

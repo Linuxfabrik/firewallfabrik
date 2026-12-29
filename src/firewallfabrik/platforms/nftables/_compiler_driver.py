@@ -63,6 +63,7 @@ from firewallfabrik.platforms.linux._netfilter import (
 from firewallfabrik.platforms.nftables import __compiler_version__
 from firewallfabrik.platforms.nftables._identifiers import nft_object_name
 from firewallfabrik.platforms.nftables._utils import (
+    get_nftables_version,
     nft_chain_priority,
     nft_mangle_chain_type,
     nft_tcp_flags,
@@ -1102,6 +1103,21 @@ class CompilerDriver_nft(CompilerDriver):
                 if index:
                     out.write('\n')
                 chain_type = nft_mangle_chain_type(fw, family, chain)
+                if (
+                    chain == 'output'
+                    and chain_type == 'filter'
+                    and 'meta mark set' in rules
+                ):
+                    # Loading is all the filter chain can promise here: the
+                    # rule marks the packet and the packet keeps its route.
+                    self.warning(
+                        'the firewall is set to nftables '
+                        f'{get_nftables_version(fw)}, whose kernel has no '
+                        'route chain for a table with IPv4 and IPv6: a rule '
+                        'in the mangle output chain marks the packet, but '
+                        'locally generated traffic is not routed again by '
+                        'the mark'
+                    )
                 out.write(f'    chain {chain} {{\n')
                 out.write(
                     f'        type {chain_type} hook {chain} '
