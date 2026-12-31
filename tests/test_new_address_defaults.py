@@ -189,3 +189,25 @@ def test_a_new_interface_is_named_after_its_siblings(siblings, expected):
         assert obj.name == expected
         editor.load_object(obj)
         assert editor.validate() == ''
+
+
+@pytest.mark.parametrize(
+    ('interface_type', 'dynamic', 'unnumbered'),
+    [(0, False, False), (1, True, False), (2, False, True)],
+    ids=['static', 'dynamic', 'unnumbered'],
+)
+def test_new_host_interface_flags_survive_reload(
+    tmp_path, interface_type, dynamic, unnumbered
+):
+    dm, lib_id, _ = _firewall_with_interfaces()
+    TreeOperations(dm).create_host_with_interfaces(
+        lib_id, name='demo', interfaces=[{'name': 'eth0', 'type': interface_type}]
+    )
+    path = tmp_path / 'host.fwf'
+    dm.save(path)
+    loaded = firewallfabrik.core.DatabaseManager()
+    loaded.load(path)
+    with loaded.session() as session:
+        interface = session.query(Interface).one()
+        assert interface.is_dynamic() is dynamic
+        assert interface.is_unnumbered() is unnumbered

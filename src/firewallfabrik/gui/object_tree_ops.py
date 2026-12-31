@@ -1950,10 +1950,10 @@ class TreeOperations:
                     name=iface_name,
                     comment=iface_data.get('comment', ''),
                     data={
-                        'dyn': str(itype == 1),
+                        'dyn': itype == 1,
                         'label': iface_data.get('label', ''),
                         'security_level': '0',
-                        'unnum': str(itype == 2),
+                        'unnum': itype == 2,
                     },
                 )
                 session.add(iface)
