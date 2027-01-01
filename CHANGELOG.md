@@ -7,7 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-tbd
+### Changed
+
+GUI:
+
+* editing rule properties and inserting ordinary rules keeps other rows in place ([#262](https://github.com/Linuxfabrik/firewallfabrik/issues/262))
 
 
 ## [v3.9.0] - 2026-12-29

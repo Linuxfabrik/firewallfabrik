@@ -407,6 +407,7 @@ class PolicyView(QTreeView):
     def setModel(self, model):
         super().setModel(model)
         if model is not None:
+            model.rowsAboutToBeInserted.connect(self._clear_element_selection)
             model.modelAboutToBeReset.connect(self._save_selection)
             model.modelReset.connect(self._configure_groups)
             self._configure_groups()
@@ -1046,7 +1047,6 @@ class PolicyView(QTreeView):
             return
         rule_id = row_data.rule_id
         model.set_action(index, action)
-        # set_action() triggers reload(), invalidating the old index.
         new_index = model.index_for_rule(rule_id)
         if new_index.isValid():
             self._open_action_editor(model, new_index)

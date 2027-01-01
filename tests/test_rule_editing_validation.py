@@ -164,3 +164,78 @@ def test_a_traffic_class_sets_the_classification_flag(qt_app):
     panel._save_options()
     with db.session() as session:
         assert not (session.get(Rule, rule_id).options or {}).get('classification')
+
+
+def _rows(model, parent=None):
+    rows = []
+    for i in range(model.rowCount() if parent is None else model.rowCount(parent)):
+        idx = model.index(i, 0) if parent is None else model.index(i, 0, parent)
+        rows.append((idx.data(), model.get_row_data(idx)))
+        if model.is_group(idx):
+            rows.extend(_rows(model, idx))
+    return rows
+
+
+def test_rule_properties_update_one_row_without_resetting_the_tree(qt_app):
+    from PySide6.QtCore import QPersistentModelIndex
+
+    db = firewallfabrik.core.DatabaseManager()
+    db.load(str(FIXTURES_DIR / 'basic_accept_deny.fwf'))
+    _fw, sets = _firewall_with(db, Policy)
+    model = _model(db, sets[Policy], 'Policy')
+    idx, rid = _first_rule_index(model)
+    saved = QPersistentModelIndex(idx)
+    changes = []
+    model.dataChanged.connect(
+        lambda start, end, _roles: changes.append((start.row(), end.row()))
+    )
+    action = (
+        PolicyAction.Deny
+        if model.get_row_data(idx).action == 'Accept'
+        else PolicyAction.Accept
+    )
+    model.set_action(idx, action)
+    assert saved.isValid()
+    model.set_logging(idx, not model.get_row_data(idx).options.get('log'))
+    model.set_disabled(idx, True)
+    assert changes == [(idx.row(), idx.row())] * 3
+    assert saved == model.index_for_rule(rid)
+    assert _rows(model) == _rows(_model(db, sets[Policy], 'Policy'))
+
+
+@pytest.mark.parametrize('kind', [Policy, NAT])
+def test_insert_preserves_indexes_and_matches_a_reload(qt_app, kind):
+    from PySide6.QtCore import QPersistentModelIndex
+
+    db = firewallfabrik.core.DatabaseManager()
+    db.load(str(FIXTURES_DIR / 'basic_accept_deny.fwf'))
+    _fw, sets = _firewall_with(db, kind)
+    model = _model(db, sets[kind], kind.__name__)
+    idx, rid = _first_rule_index(model)
+    model.create_group('example', [idx])
+    idx = model.index_for_rule(rid)
+    assert idx.parent().isValid()
+    saved = QPersistentModelIndex(idx)
+    inserted = []
+    model.rowsInserted.connect(
+        lambda parent, start, end: inserted.append((parent.isValid(), start, end))
+    )
+    model.insert_rule(idx, before=True)
+    assert inserted == [(True, 0, 0)]
+    assert saved.row() == 1
+    model.insert_rule(at_top=True)
+    model.insert_rule(at_bottom=True)
+    assert saved == model.index_for_rule(rid)
+    assert _rows(model) == _rows(_model(db, sets[kind], kind.__name__))
+
+
+def test_a_refused_insert_does_not_leave_a_visible_rule(qt_app):
+    db = firewallfabrik.core.DatabaseManager()
+    db.load(str(FIXTURES_DIR / 'basic_accept_deny.fwf'))
+    fw, sets = _firewall_with(db, Policy)
+    with db.session() as session:
+        session.get(Firewall, fw).ro = True
+    model = _model(db, sets[Policy], 'Policy')
+    before = _rows(model)
+    assert model.insert_rule(at_top=True) is None
+    assert _rows(model) == before
