@@ -715,6 +715,9 @@ class FWWindow(QMainWindow):
             parent=self,
         )
         self._editor_mgr.connect_dialogs()
+        self._editor_mgr.membership_saved.connect(self._object_tree.update_item)
+        self._editor_mgr.membership_saved.connect(self._rs_mgr.refresh_group_tooltips)
+        self._editor_mgr.tree_item_changed.connect(self._object_tree.update_item)
         self._editor_mgr.object_saved.connect(self._on_editor_object_saved)
         self._editor_mgr.mdi_titles_changed.connect(self._rs_mgr.update_titles)
         self._editor_mgr.editor_opened.connect(

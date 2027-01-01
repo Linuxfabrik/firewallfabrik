@@ -7,7 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-tbd
+### Fixed
+
+GUI:
+
+* adding or removing group members keeps open rule views in place ([#261](https://github.com/Linuxfabrik/firewallfabrik/issues/261))
 
 
 ## [v3.9.0] - 2026-12-29
