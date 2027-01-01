@@ -1186,7 +1186,7 @@ class PolicyTreeModel(QAbstractItemModel):
         parent = QModelIndex()
         if at_top:
             row = 0
-        elif at_bottom or index is None:
+        elif at_bottom or index is None or not index.isValid():
             row = self.rowCount()
         elif self.is_group(index):
             parent = index.siblingAtColumn(0)
@@ -1201,14 +1201,8 @@ class PolicyTreeModel(QAbstractItemModel):
         """Mirror the database position shift and update group ranges."""
         container = self._node_from_index(parent)
         self.beginInsertRows(parent, row, row)
-        groups = []
-        for i, child in enumerate(self._root.children):
-            if child.node_type == _NodeType.Group:
-                nodes = child.children
-                if nodes and nodes[-1].row_data.position >= row_data.position:
-                    groups.append(self.index(i, 0))
-            else:
-                nodes = [child]
+        for child in self._root.children:
+            nodes = child.children if child.node_type == _NodeType.Group else [child]
             for node in nodes:
                 if node.row_data.position >= row_data.position:
                     node.row_data.position += 1
@@ -1218,6 +1212,12 @@ class PolicyTreeModel(QAbstractItemModel):
         self.endInsertRows()
         # Qt requires both ends of a dataChanged range to have the same
         # parent. Top-level position cells include the group headers.
+        groups = [
+            self.index(i, 0)
+            for i, child in enumerate(self._root.children)
+            if child.children
+            and child.children[-1].row_data.position >= row_data.position
+        ]
         for group in [QModelIndex(), *groups]:
             self.dataChanged.emit(
                 self.index(0, self._position_col, group),
