@@ -92,13 +92,15 @@ class _CellBorderDelegate(QStyledItemDelegate):
         icon_sz = self._icon_size()
         fm = option.fontMetrics
         line_h = max(icon_sz, fm.height())
+        # QTreeView may ask only the visible columns for the row height.
+        # A taller column can scroll back into view without another query.
+        height = line_h * index.model().row_line_count(index) + 2 * self._V_PAD
         elements = index.data(ELEMENTS_ROLE)
         if elements:
-            height = line_h * len(elements) + 2 * self._V_PAD
             max_text_w = max(fm.horizontalAdvance(name) for _, name, *_ in elements)
             width = icon_sz + self._ICON_TEXT_GAP + max_text_w + 2 * self._H_PAD
             return QSize(width, height)
-        return QSize(super().sizeHint(option, index).width(), line_h + 2 * self._V_PAD)
+        return QSize(super().sizeHint(option, index).width(), height)
 
     def paint(self, painter, option, index):
         # Manual background painting matching fwbuilder's RuleSetViewDelegate:

@@ -7,7 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-tbd
+### Fixed
+
+GUI:
+
+* rules with several objects in a cell no longer overlap after scrolling ([#263](https://github.com/Linuxfabrik/firewallfabrik/issues/263))
 
 
 ## [v3.9.0] - 2026-12-29
