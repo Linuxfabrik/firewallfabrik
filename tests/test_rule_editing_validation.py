@@ -164,3 +164,25 @@ def test_a_traffic_class_sets_the_classification_flag(qt_app):
     panel._save_options()
     with db.session() as session:
         assert not (session.get(Rule, rule_id).options or {}).get('classification')
+
+
+def test_a_rule_is_tall_enough_even_when_its_longest_cell_is_offscreen(qt_app):
+    from PySide6.QtWidgets import QStyleOptionViewItem
+
+    from firewallfabrik.gui.policy_view import PolicyView
+
+    db = firewallfabrik.core.DatabaseManager()
+    db.load(str(FIXTURES_DIR / 'negated_fw_and_network.fwf'))
+    _fw, sets = _firewall_with(db, Policy)
+    model = _model(db, sets[Policy], 'Policy')
+    view = PolicyView(None)
+    view.setModel(model)
+    delegate = view.itemDelegate()
+    option = QStyleOptionViewItem()
+    option.initFrom(view)
+    dest = model.index(0, model.slot_to_col['dst'])
+    assert len(model.get_row_data(dest).dst) == 4
+    height = delegate.sizeHint(option, dest).height()
+    assert height >= 4 * option.fontMetrics.height()
+    for col in range(model.columnCount()):
+        assert delegate.sizeHint(option, model.index(0, col)).height() == height

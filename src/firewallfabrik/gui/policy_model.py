@@ -1033,6 +1033,16 @@ class PolicyTreeModel(QAbstractItemModel):
             return node.row_data
         return None
 
+    def row_line_count(self, index):
+        """Count stacked objects and options across the entire rule."""
+        row = self.get_row_data(index)
+        if row is None:
+            return 1
+        lines = max(1, len(row.options_display))
+        for col in self._element_cols:
+            lines = max(lines, len(getattr(row, self._col_to_slot[col])))
+        return lines
+
     def index_for_rule(self, rule_id):
         """Return a :class:`QModelIndex` for the rule with *rule_id*, or invalid."""
         for i, child in enumerate(self._root.children):
