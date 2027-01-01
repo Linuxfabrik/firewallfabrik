@@ -1091,6 +1091,7 @@ class PolicyTreeModel(QAbstractItemModel):
             else:
                 position = self.flat_rule_count()
 
+        dummy_slots = []
         with self._mutation_session(self._desc(f'New rule {position}')) as session:
             # Shift existing rules at or after the insertion point.
             session.execute(
@@ -1152,7 +1153,6 @@ class PolicyTreeModel(QAbstractItemModel):
             # Insert Dummy objects for slots where the Preference says "Dummy"
             # (index 1) instead of "Any" (index 0).
             if self._rule_set_type == 'Policy':
-                dummy_slots = []
                 if settings.value('Objects/PolicyRule/defaultSource', 0, type=int) == 1:
                     dummy_slots.append(('src', 'Network'))
                 if (
@@ -1173,8 +1173,57 @@ class PolicyTreeModel(QAbstractItemModel):
                 if dummy_slots:
                     self._insert_dummy_objects(session, new_id, dummy_slots)
 
-        self.reload()
+        with self._db_manager.session() as session:
+            rule = session.get(self._rule_cls, new_id)
+            if rule is None:  # The owning firewall refused the edit.
+                return None
+            row_data = self._build_row_data(rule, {})
+        if dummy_slots:
+            # The preferences added references that need resolving.
+            self.reload()
+            return new_id
+
+        parent = QModelIndex()
+        if at_top:
+            row = 0
+        elif at_bottom or index is None or not index.isValid():
+            row = self.rowCount()
+        elif self.is_group(index):
+            parent = index.siblingAtColumn(0)
+            row = self.rowCount(parent)
+        else:
+            parent = index.parent()
+            row = index.row() if before else index.row() + 1
+        self._insert_row(parent, row, row_data)
         return new_id
+
+    def _insert_row(self, parent, row, row_data):
+        """Mirror the database position shift and update group ranges."""
+        container = self._node_from_index(parent)
+        self.beginInsertRows(parent, row, row)
+        for child in self._root.children:
+            nodes = child.children if child.node_type == _NodeType.Group else [child]
+            for node in nodes:
+                if node.row_data.position >= row_data.position:
+                    node.row_data.position += 1
+        container.children.insert(
+            row, _TreeNode(_NodeType.Rule, parent=container, row_data=row_data)
+        )
+        self.endInsertRows()
+        # Qt requires both ends of a dataChanged range to have the same
+        # parent. Top-level position cells include the group headers.
+        groups = [
+            self.index(i, 0)
+            for i, child in enumerate(self._root.children)
+            if child.children
+            and child.children[-1].row_data.position >= row_data.position
+        ]
+        for group in [QModelIndex(), *groups]:
+            self.dataChanged.emit(
+                self.index(0, self._position_col, group),
+                self.index(self.rowCount(group) - 1, self._position_col, group),
+                [Qt.ItemDataRole.DisplayRole],
+            )
 
     @staticmethod
     def _insert_dummy_objects(session, rule_id, slot_type_pairs):
@@ -1630,6 +1679,31 @@ class PolicyTreeModel(QAbstractItemModel):
         self.reload()
         return rule_id
 
+    def _refresh_properties(self, row_data):
+        """Read back a property edit after commit or read-only rollback.
+
+        The rule elements did not change. Reuse their names and tooltips
+        while deriving the action, option icons and colours as on reload.
+        """
+        index = self.index_for_rule(row_data.rule_id)
+        if not index.isValid():
+            return
+        with self._db_manager.session() as session:
+            rule = session.get(self._rule_cls, row_data.rule_id)
+            if rule is None:
+                return
+            slots = {
+                col.slot: getattr(row_data, col.slot)
+                for col in self._cols
+                if col.col_type == 'element'
+            }
+            updated = self._build_row_data(rule, slots)
+        if updated.group != row_data.group:
+            self.reload()
+        elif updated != row_data:
+            index.internalPointer().row_data = updated
+            self.dataChanged.emit(index, index.siblingAtColumn(self.columnCount() - 1))
+
     def set_action(self, index, action):
         """Set the action for the rule at *index*.
 
@@ -1672,7 +1746,7 @@ class PolicyTreeModel(QAbstractItemModel):
                     else:
                         opts['stateless'] = True
                     rule.options = opts
-        self.reload()
+        self._refresh_properties(row_data)
 
     def set_comment(self, index, comment):
         """Set the comment for the rule at *index*."""
@@ -1709,7 +1783,7 @@ class PolicyTreeModel(QAbstractItemModel):
                 else:
                     opts.pop('disabled', None)
                 rule.options = opts
-        self.reload()
+        self._refresh_properties(row_data)
 
     def set_direction(self, index, direction):
         """Set the policy direction for the rule at *index*.
@@ -1727,7 +1801,7 @@ class PolicyTreeModel(QAbstractItemModel):
             rule = session.get(self._rule_cls, row_data.rule_id)
             if rule is not None:
                 rule.policy_direction = direction.value
-        self.reload()
+        self._refresh_properties(row_data)
 
     def set_label(self, index, label_key):
         """Set the color label for the rule at *index*.
@@ -1754,7 +1828,7 @@ class PolicyTreeModel(QAbstractItemModel):
                 else:
                     opts.pop('color', None)
                 rule.options = opts
-        self.reload()
+        self._refresh_properties(row_data)
 
     def element_refusal(self, index, slot, target_id, ignore_source=None):
         """Return why *target_id* may not go into *slot* of the rule at *index*.
@@ -1939,7 +2013,7 @@ class PolicyTreeModel(QAbstractItemModel):
                 else:
                     opts.pop('log', None)
                 rule.options = opts
-        self.reload()
+        self._refresh_properties(row_data)
 
     def set_metric(self, index, metric):
         """Set the routing metric for the rule at *index*."""
@@ -1957,7 +2031,7 @@ class PolicyTreeModel(QAbstractItemModel):
                 else:
                     opts.pop('metric', None)
                 rule.options = opts
-        self.reload()
+        self._refresh_properties(row_data)
 
     def set_options(self, index, options):
         """Replace rule options for the rule at *index*.
@@ -1981,7 +2055,7 @@ class PolicyTreeModel(QAbstractItemModel):
                     if key in old:
                         merged[key] = old[key]
                 rule.options = merged
-        self.reload()
+        self._refresh_properties(row_data)
 
     def toggle_negation(self, index, slot):
         """Flip the negation flag for *slot* of the rule at *index*."""
