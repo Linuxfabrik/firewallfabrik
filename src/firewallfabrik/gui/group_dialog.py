@@ -252,6 +252,7 @@ class GroupObjectDialog(BaseObjectDialog):
     # window creates the object, adds the group_membership entry, and
     # opens the new object's editor.
     member_create_requested = Signal(str, str)
+    members_changed = Signal()
 
     def __init__(self, parent=None):
         super().__init__('groupobjectdialog_q.ui', parent)
@@ -459,7 +460,7 @@ class GroupObjectDialog(BaseObjectDialog):
             added = True
 
         if added:
-            self.changed.emit()
+            self.members_changed.emit()
             self._load_members()
 
     # ------------------------------------------------------------------
@@ -515,5 +516,5 @@ class GroupObjectDialog(BaseObjectDialog):
                 )
             )
 
-        self.changed.emit()
+        self.members_changed.emit()
         self._load_members()

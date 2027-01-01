@@ -474,6 +474,24 @@ class PolicyTreeModel(QAbstractItemModel):
 
         self.endResetModel()
 
+    def refresh_group_tooltips(self, group):
+        """Replace cached member lists only in cells referencing this group."""
+        tip = None
+        for child in self._root.children:
+            nodes = child.children if child.node_type == _NodeType.Group else [child]
+            for node in nodes:
+                for col in self._element_cols:
+                    elements = getattr(node.row_data, self._col_to_slot[col])
+                    for i, (target_id, name, kind, _) in enumerate(elements):
+                        if target_id == group.id:
+                            if tip is None:
+                                tip = obj_tooltip(group)
+                            elements[i] = (target_id, name, kind, tip)
+                            cell = self.createIndex(node.row_index(), col, node)
+                            self.dataChanged.emit(
+                                cell, cell, [Qt.ItemDataRole.ToolTipRole]
+                            )
+
     def _build_row_data(self, rule, slots):
         """Build a _RowData from a Rule ORM object and its slot elements."""
         # Parse Policy action/direction.

@@ -383,21 +383,25 @@ class RuleSetWindowManager(QObject):
             return self.policy_view_from_widget(sub.widget())
         return None
 
-    def reload_views(self):
-        """Reload all open PolicyTreeModel views (after replace or undo/redo)."""
+    def _open_models(self):
         for sub in self._mdi_area.subWindowList():
             view = self.policy_view_from_widget(sub.widget())
             if view is not None and isinstance(view.model(), PolicyTreeModel):
-                view.model().reload()
+                yield view.model()
+
+    def refresh_group_tooltips(self, group):
+        """Update membership information in each open rule set."""
+        for model in self._open_models():
+            model.refresh_group_tooltips(group)
+
+    def reload_views(self):
+        """Reload all open PolicyTreeModel views (after replace or undo/redo)."""
+        for model in self._open_models():
+            model.reload()
 
     def get_open_rule_set_ids(self) -> set[uuid.UUID]:
         """Return the set of rule set IDs currently open in MDI sub-windows."""
-        ids = set()
-        for sub in self._mdi_area.subWindowList():
-            view = self.policy_view_from_widget(sub.widget())
-            if view is not None and isinstance(view.model(), PolicyTreeModel):
-                ids.add(view.model().rule_set_id)
-        return ids
+        return {model.rule_set_id for model in self._open_models()}
 
     def get_active_firewall_rule_set_ids(self) -> set[uuid.UUID]:
         """Return all rule set IDs belonging to the active firewall.

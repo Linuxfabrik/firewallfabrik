@@ -430,6 +430,8 @@ class EditorManager(QObject):
     """Manages object editor lifecycle: open, save, close, switch."""
 
     # Signals for side effects FWWindow handles.
+    membership_saved = Signal(object)
+    tree_item_changed = Signal(object)
     object_saved = Signal(object)  # ORM obj after commit -> tree update
     mdi_titles_changed = Signal(object)  # Firewall obj -> MDI title sync
     editor_opened = Signal(object, str)  # (obj, obj_type) -> parent ruleset
@@ -496,10 +498,15 @@ class EditorManager(QObject):
     def connect_dialogs(self):
         """Wire changed signals on all editor dialog widgets."""
         from firewallfabrik.gui.base_object_dialog import BaseObjectDialog
+        from firewallfabrik.gui.group_dialog import GroupObjectDialog
 
         for widget in set(self._editor_map.values()):
             if isinstance(widget, BaseObjectDialog):
                 widget.changed.connect(self.on_editor_changed)
+            if isinstance(widget, GroupObjectDialog):
+                widget.members_changed.connect(
+                    lambda: self.on_editor_changed(membership=True)
+                )
 
         self._propagate_db_manager()
 
@@ -593,7 +600,7 @@ class EditorManager(QObject):
         editor.reload()
 
     @Slot()
-    def on_editor_changed(self):
+    def on_editor_changed(self, *, membership=False):
         """Handle a change in the active editor: apply and commit."""
         editor = self._current_editor
         session = self._editor_session
@@ -647,7 +654,10 @@ class EditorManager(QObject):
         fw = _find_parent_firewall(obj) if obj is not None else None
         ref_firewalls = []
 
-        if has_changes:
+        # Membership INSERTs and DELETEs bypass the ORM dirty set. Commit
+        # them and save one undo entry even when the group fields stayed put.
+        membership_only = membership and not has_changes
+        if has_changes or membership:
             # Flush before anything queries: a query autoflushes, and a
             # duplicate name would then raise outside the handler below
             # and leave the session unusable for every later object.
@@ -722,6 +732,18 @@ class EditorManager(QObject):
                             '%Y-%m-%d %H:%M:%S'
                         )
                     )
+
+        if membership_only:
+            # Only the member list in the tooltip and the compile indicators
+            # changed. A simultaneous rename still takes the full path below.
+            self.membership_saved.emit(obj)
+            if fw is not None:
+                self.tree_item_changed.emit(fw)
+                self.mdi_titles_changed.emit(fw)
+            for rfw in ref_firewalls:
+                self.tree_item_changed.emit(rfw)
+                self.mdi_titles_changed.emit(rfw)
+            return
 
         # Always keep the tree in sync with the editor — even when
         # SQLAlchemy does not flag the session as dirty (JSON column

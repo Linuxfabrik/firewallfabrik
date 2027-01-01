@@ -194,3 +194,61 @@ def test_an_interface_name_is_checked_against_its_place(qt_app):
         assert dialog.validate(), 'a VLAN at the top level of a firewall'
         dialog.obj_name.setText('eth9')
         assert dialog.validate() == ''
+
+
+def test_dropping_a_group_member_updates_the_rule_tooltip_and_history(qt_app, tmp_path):
+    from PySide6.QtCore import Qt
+
+    from firewallfabrik.core.objects import Network
+    from firewallfabrik.gui.group_dialog import GroupObjectDialog
+    from firewallfabrik.gui.policy_model import PolicyTreeModel
+
+    path = tmp_path / 'group.fwf'
+    path.write_text("""libraries:
+  - name: Test
+    children:
+      - type: Network
+        name: example
+        inet_addr_mask: {address: '192.0.2.0', netmask: '255.255.255.0'}
+      - type: ObjectGroup
+        name: sources
+      - type: Firewall
+        name: fw
+        rule_sets:
+          - type: Policy
+            name: Policy
+            rules:
+              - type: PolicyRule
+                action: Accept
+                options: {group: inbound}
+                src: ['Library:Test/ObjectGroup:sources']
+""")
+    db = firewallfabrik.core.DatabaseManager()
+    db.load(str(path))
+    with db.session() as session:
+        gid = session.scalar(sqlalchemy.select(Group.id).where(Group.name == 'sources'))
+        nid = session.scalar(
+            sqlalchemy.select(Network.id).where(Network.name == 'example')
+        )
+        policy = session.scalar(sqlalchemy.select(Policy.id))
+    model = PolicyTreeModel(db, policy)
+    dialog = GroupObjectDialog()
+    manager = _editor(db, dialog, 'ObjectGroup', gid)
+    manager.connect_dialogs()
+    manager.object_saved.connect(lambda _obj: model.reload())
+    resets = []
+    model.modelReset.connect(lambda: resets.append(True))
+    manager.membership_saved.connect(model.refresh_group_tooltips)
+    cell = model.index(0, model.slot_to_col['src'], model.index(0, 0))
+    assert 'example' not in cell.data(Qt.ItemDataRole.ToolTipRole)
+    dialog._on_objects_dropped([{'id': str(nid)}])
+    assert not resets
+    assert 'example' in cell.data(Qt.ItemDataRole.ToolTipRole)
+    assert db.can_undo
+    manager.close()
+    db.undo()
+    with db.session() as session:
+        assert not session.get(Group, gid).get_member_objects()
+    db.redo()
+    with db.session() as session:
+        assert [m.id for m in session.get(Group, gid).get_member_objects()] == [nid]
