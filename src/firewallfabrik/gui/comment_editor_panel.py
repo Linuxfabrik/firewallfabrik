@@ -37,8 +37,7 @@ class CommentEditorPanel(QWidget):
         self._loading = False
         self._signals_connected = False
 
-        # Debounce timer: save after a short pause to avoid a model
-        # reload on every keystroke.
+        # Group consecutive keystrokes into one undo step.
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
         self._save_timer.setInterval(_SAVE_DELAY_MS)
@@ -78,12 +77,10 @@ class CommentEditorPanel(QWidget):
         editor = getattr(self, 'editor', None)
         if editor is None:
             return
-        # Kept as typed, white space included (CommentEditorPanel.cpp:76).
-        new_comment = editor.toPlainText()
-        self._model.set_comment(self._index, new_comment)
-        # set_comment() calls reload(), invalidating all QModelIndex objects.
+        # Another operation may have reset the model while the timer ran.
         if self._rule_id is not None:
             self._index = self._model.index_for_rule(self._rule_id)
+            self._model.set_comment(self._index, editor.toPlainText())
 
     def _on_text_changed(self):
         """Schedule a save after a short debounce delay."""

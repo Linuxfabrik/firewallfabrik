@@ -29,6 +29,7 @@ from firewallfabrik.core.objects import NAT, Firewall, Policy, PolicyAction, Rul
 
 pytest.importorskip('PySide6')
 
+from PySide6.QtCore import QPersistentModelIndex, Qt
 from PySide6.QtWidgets import QApplication
 
 from firewallfabrik.gui.cluster_protocol_dialogs import (
@@ -103,11 +104,56 @@ def test_the_rules_of_a_locked_firewall_do_not_change(qt_app):
     with db.session() as session:
         before = session.get(Rule, rule_id).comment
 
+    changed = []
+    model.dataChanged.connect(lambda *args: changed.append(args))
     model.set_comment(index, 'changed')
 
     assert refused
+    assert not changed
+    assert model.get_row_data(model.index_for_rule(rule_id)).comment == (before or '')
+    assert not model.setData(
+        model.index_for_rule(rule_id).siblingAtColumn(model.comment_col), 'changed'
+    )
+    assert not changed
+    assert model.get_row_data(model.index_for_rule(rule_id)).comment == (before or '')
     with db.session() as session:
         assert session.get(Rule, rule_id).comment == before
+
+
+def test_comment_edit_updates_one_cell_and_preserves_history(qt_app):
+    db = _db()
+    fw_id, sets = _firewall_with(db, Policy)
+    model = _model(db, sets[Policy], 'Policy')
+    index, rule_id = _first_rule_index(model)
+    before = model.get_row_data(index).comment
+    cell = index.siblingAtColumn(model.comment_col)
+    selected = QPersistentModelIndex(index)
+    changed = []
+    modified = []
+    model.dataChanged.connect(
+        lambda start, end, roles: changed.append((start, end, roles))
+    )
+    model.firewall_modified.connect(modified.append)
+
+    model.set_comment(index, '  first line\nsecond line  ')
+    assert selected.isValid()
+    assert modified == [fw_id]
+    assert len(changed) == 1
+    start, end, roles = changed[0]
+    assert start == end == cell
+    assert Qt.ItemDataRole.DisplayRole in roles
+    assert Qt.ItemDataRole.ToolTipRole in roles
+    text = 'first line\nsecond line'
+    assert model.get_row_data(index).comment == text
+    assert db.is_dirty
+    model.set_comment(index, text)
+    assert len(changed) == 1
+    assert db.undo()
+    with db.session() as session:
+        assert (session.get(Rule, rule_id).comment or '') == before
+    assert db.redo()
+    with db.session() as session:
+        assert session.get(Rule, rule_id).comment == text
 
 
 def test_choosing_the_same_action_keeps_the_stateless_flag(qt_app):

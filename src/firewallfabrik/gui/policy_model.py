@@ -713,8 +713,17 @@ class PolicyTreeModel(QAbstractItemModel):
             if rule is not None:
                 rule.comment = new_comment
 
+        # A locked firewall rolls the mutation back on context exit. Only
+        # publish a comment that was actually committed.
+        with self._db_manager.session() as session:
+            saved = session.get(self._rule_cls, row_data.rule_id)
+            if saved is None or saved.comment != new_comment:
+                return False
+
         row_data.comment = new_comment
-        self.dataChanged.emit(index, index, [Qt.ItemDataRole.DisplayRole])
+        self.dataChanged.emit(
+            index, index, [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole]
+        )
         return True
 
     def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
@@ -1676,19 +1685,8 @@ class PolicyTreeModel(QAbstractItemModel):
 
     def set_comment(self, index, comment):
         """Set the comment for the rule at *index*."""
-        row_data = self.get_row_data(index)
-        if row_data is None:
-            return
-        new_comment = str(comment).strip()
-        if new_comment == (row_data.comment or ''):
-            return
-        with self._mutation_session(
-            self._desc(f'Edit rule {row_data.position} comment'),
-        ) as session:
-            rule = session.get(self._rule_cls, row_data.rule_id)
-            if rule is not None:
-                rule.comment = new_comment
-        self.reload()
+        if self.get_row_data(index) is not None:
+            self.setData(index.siblingAtColumn(self._comment_col), comment)
 
     def set_disabled(self, index, disabled):
         """Enable or disable the rule at *index*."""
